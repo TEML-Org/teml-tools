@@ -56,3 +56,10 @@ test("lineAt finds a path into the document", () => {
   assert.equal(r.lineAt(["slices", 0, "AddRoom", "agg"]).line, 5);
   assert.equal(r.lineAt(["slices", 0, "AddRoom", "missing"]).line, 5);
 });
+
+test("a YAML syntax error is reported once, not once per line after it", () => {
+  const hotel = read(here("../spec/Examples/hotel.teml.yaml"));
+  const r = parse(hotel.replace("slices:", "slices: [ : :"));
+  assert.equal(r.model, null);
+  assert.deepEqual(r.problems.map(p => p.code), ["YAML"]);
+});

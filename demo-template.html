@@ -9,7 +9,7 @@ __CSS__
   .tab { font: 600 15px/1.2 var(--cond); color: var(--muted); background: none; border: 0; border-bottom: 3px solid transparent; padding: 10px 14px 9px; margin-bottom: -1px; cursor: pointer; }
   .tab:hover { color: var(--ink); }
   .tab[aria-selected="true"] { color: var(--ink); border-bottom-color: var(--ink); }
-  .demo { display: grid; gap: 20px; }
+  .demo { display: grid; grid-template-columns: minmax(0, 1fr); gap: 20px; }
   .demo-intro { display: grid; grid-template-columns: minmax(0, 1.1fr) minmax(0, 1fr); gap: 12px 40px; align-items: start; }
   @media (max-width: 860px) { .demo-intro { grid-template-columns: minmax(0, 1fr); } }
   .demo-intro h2 { font: 700 26px/1.15 var(--cond); margin: 0 0 8px; text-wrap: balance; }
