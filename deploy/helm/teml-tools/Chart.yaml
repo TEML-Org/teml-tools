@@ -1,0 +1,6 @@
+apiVersion: v2
+name: teml-tools
+description: tools.teml.org, the TEML viewer and the <teml-board> script, served by nginx
+type: application
+version: 0.1.0
+appVersion: "0.1.0"

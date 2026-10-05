@@ -1,0 +1,33 @@
+imageRegistry: ghcr.io/mtalcott-perp-comp
+imagePullSecret: ghcr-pull
+
+image:
+  repository: teml-tools
+  tag: latest
+  pullPolicy: IfNotPresent
+
+name: teml-tools
+replicas: 1
+rollingUpdate:
+  maxSurge: 1
+  maxUnavailable: 0
+
+service:
+  port: 80
+  targetPort: 8080
+
+resources:
+  requests:
+    cpu: 10m
+    memory: 16Mi
+  limits:
+    cpu: 100m
+    memory: 64Mi
+
+# A public site with no sign-in: reachable from anywhere.
+ingress:
+  enabled: true
+  className: nginx
+  host: tools.teml.org
+  tlsSecret: tools-teml-org-tls
+  clusterIssuer: letsencrypt-prod
