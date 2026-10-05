@@ -8,10 +8,12 @@
 // Attributes: src, select (slice to show first), theme ("light" | "dark"; default follows the OS),
 // hide-problems (for a page that lists problems itself).
 // Read-only: problems ([{ level, code, where, message, line, col }]).
+// Export: toSVG() returns the board as SVG text; toPNG() resolves to a PNG Blob. The toolbar's
+// SVG and PNG buttons download them. Exports use the light colours whatever the theme.
 // Event: "teml-load", detail { model, problems }, after every load. When the YAML doesn't
 // parse, the last good board stays and only the problem list changes.
 import { parse } from "../teml-core.mjs";
-import { mountBoard } from "./board.js";
+import { mountBoard, toSVG } from "./board.js";
 import tokens from "./tokens.css";
 import css from "./board.css";
 import ui from "./toolbar.html";
@@ -32,6 +34,47 @@ class TemlBoard extends HTMLElement {
     super();
     this.#shadow = this.attachShadow({ mode: "open" });
     this.#shadow.innerHTML = `<style>${tokens}${css}</style>${ui}`;
+    this.#shadow.querySelector(".export-svg").addEventListener("click", () => this.#download("svg"));
+    this.#shadow.querySelector(".export-png").addEventListener("click", () => this.#download("png"));
+    this.#canExport();
+  }
+
+  toSVG() { return this.#model ? toSVG(this.#model) : null; }
+
+  // At up to 2x for sharp text, but within the canvas size browsers allow (Safari: about 16 million pixels).
+  async toPNG() {
+    const svg = this.toSVG();
+    if (!svg) return null;
+    const [, w, h] = svg.match(/width="(\d+)" height="(\d+)"/).map(Number);
+    const scale = Math.min(2, Math.sqrt(16e6 / (w * h)), 32000 / w, 32000 / h);
+    const url = URL.createObjectURL(new Blob([svg], { type: "image/svg+xml" }));
+    try {
+      const img = new Image();
+      img.src = url;
+      await img.decode();
+      const canvas = document.createElement("canvas");
+      canvas.width = Math.round(w * scale); canvas.height = Math.round(h * scale);
+      const ctx = canvas.getContext("2d");
+      ctx.scale(scale, scale);
+      ctx.drawImage(img, 0, 0, w, h);
+      return await new Promise(r => canvas.toBlob(r, "image/png"));
+    } finally { URL.revokeObjectURL(url); }
+  }
+
+  async #download(kind) {
+    const blob = kind === "svg" ? (svg => svg && new Blob([svg], { type: "image/svg+xml" }))(this.toSVG()) : await this.toPNG();
+    if (!blob) return;
+    const name = String(this.#model.metadata?.name ?? "event-model").toLowerCase().replace(/[^a-z0-9]+/g, "-").replace(/^-|-$/g, "") || "event-model";
+    const a = document.createElement("a");
+    a.href = URL.createObjectURL(blob);
+    a.download = `${name}.${kind}`;
+    a.click();
+    setTimeout(() => URL.revokeObjectURL(a.href), 1000);
+  }
+
+  #canExport() {
+    const ok = !!this.#model?.slices?.length;
+    this.#shadow.querySelectorAll(".export button").forEach(b => { b.disabled = !ok; });
   }
 
   connectedCallback() {
@@ -100,6 +143,7 @@ class TemlBoard extends HTMLElement {
     const root = this.#shadow;
     root.querySelector(".scroller").setAttribute("aria-label", `${m.metadata?.name ?? "Event model"} board`);
     this.#ctl = mountBoard(root, m, { select: keep?.selected() ?? this.getAttribute("select"), zoom: keep?.zoom(), reveal: !keep });
+    this.#canExport();
   }
 
   #showProblems() {
