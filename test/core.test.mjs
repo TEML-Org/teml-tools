@@ -63,3 +63,10 @@ test("a YAML syntax error is reported once, not once per line after it", () => {
   assert.equal(r.model, null);
   assert.deepEqual(r.problems.map(p => p.code), ["YAML"]);
 });
+
+test("a declined slice needs a description saying why (W5)", () => {
+  const doc = d => `apiVersion: teml.org/v-alpha-003\nmetadata: { name: D }\naggs:\n  - A: { id: g }\nslices:\n  - Drop:\n      agg: A\n      events:\n        - Dropped: { id: g }\n      status: Declined\n${d}`;
+  const w5 = r => r.problems.filter(p => p.code === "W5").map(p => `${p.level} line ${p.line}`);
+  assert.deepEqual(w5(parse(doc(""))), ["warning line 10"]);
+  assert.deepEqual(w5(parse(doc("      description: Not worth it.\n"))), []);
+});

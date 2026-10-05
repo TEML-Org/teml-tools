@@ -111,6 +111,7 @@ function check(js, report) {
   for (const [sname, { body: s, seg }] of reg.slices) {
     const w = ["slices", seg];
     if (!isMap(s)) { E("E5", w, "a slice needs a body"); continue; }
+    if (s.status === "Declined" && !s.description) warn("W5", [...w, "status"], "is declined, but has no description saying why");
     const isChange = "events" in s, isView = "view" in s;
     if (isChange === isView) { E("E5", w, `must have either events (change slice) or a view (view slice)${isChange ? ", not both" : ""}`); continue; }
 

@@ -96,6 +96,10 @@ function path(e) {
   return `M${x1},${y1} C${x2},${y1} ${x2},${y1 + (y2 - y1) * 0.35} ${x2},${y2}`;
 }
 
+// A declined slice stays on the board, faded, so the decision not to build it is visible.
+const FADE = 0.35;
+const isDeclined = (M, n) => M.slices[n.slice]?.status === "Declined";
+
 // ---- export: the board as one standalone SVG, for documents and slides ----
 // Light colours (tokens.css), fixed so an export looks the same wherever it is opened.
 // An SVG opened as an image can't load web fonts, so text falls back to the stacks below.
@@ -125,6 +129,7 @@ function wrap(text, width, size, lines = 2) {
 
 export function toSVG(M) {
   const { notes, edges, lanes, W, H } = layout(M);
+  const declined = n => isDeclined(M, n);
   const fill = { cmd: EX.cmd, evt: EX.evt, view: EX.view, automation: EX.automation, screen: EX.screen, system: EX.sys };
   const out = [];
   const t = (x, y, s, a = "") => out.push(`<text x="${x}" y="${y}"${a}>${esc(s)}</text>`);
@@ -150,7 +155,8 @@ export function toSVG(M) {
     const x = LABEL_W + i * COL_W;
     if (i > 0) out.push(`<line x1="${x}" y1="0" x2="${x}" y2="${H}" stroke="${EX.line}" stroke-dasharray="4 4"/>`);
     const hx = x + 22;
-    t(hx, 28, wrap(spaced(s.name), COL_W - 44, 16, 1)[0], ` font-family="${EX.cond}" font-size="16" font-weight="700" fill="${EX.ink}"`);
+    const no = s.status === "Declined";
+    t(hx, 28, wrap(spaced(s.name), COL_W - 44, 16, 1)[0], ` font-family="${EX.cond}" font-size="16" font-weight="700" fill="${no ? EX.muted : EX.ink}"${no ? ' text-decoration="line-through"' : ""}`);
     let mx = hx;
     const chip = (label, bg, fg, stroke, dash) => {
       const w = textW(label, 9, 0.72) + 12;
@@ -161,16 +167,17 @@ export function toSVG(M) {
     if (s.kind === "view") chip("VIEW", EX.view, EX.noteInk);
     if (s.status === "Completed") chip("COMPLETED", EX.ink, "#ffffff");
     else if (s.status === "InDev") chip("IN DEV", "none", EX.ink, EX.ink);
+    else if (no) chip("DECLINED", EX.label, EX.muted);
     else if (s.status) chip(s.status.toUpperCase(), "none", EX.muted, EX.muted, true);
     const rest = [s.specs.length ? `${s.specs.length} spec${s.specs.length > 1 ? "s" : ""}` : "", s.story ?? ""].filter(Boolean).join("   ");
     if (rest) t(mx, 48, rest, ` font-size="10.5" fill="${EX.muted}"`);
   });
   // arrows under the stickies
-  edges.forEach(e => out.push(`<path d="${path(e)}" fill="none" stroke="${EX.arrow}" stroke-width="1.4" marker-end="url(#arrow)"/>`));
+  edges.forEach(e => out.push(`<path d="${path(e)}" fill="none" stroke="${EX.arrow}" stroke-width="1.4"${declined(e.a) ? ` opacity="${FADE}"` : ""} marker-end="url(#arrow)"/>`));
   // stickies
   notes.forEach(n => {
     const edge = n.kind === "screen" ? EX.screenEdge : n.kind === "system" ? EX.sysEdge : null;
-    out.push(`<g><rect x="${n.x}" y="${n.y}" width="${NOTE_W}" height="${NOTE_H}" rx="3" fill="${fill[n.kind] ?? EX.screen}"${edge ? ` stroke="${edge}"` : ""}/>`);
+    out.push(`<g${declined(n) ? ` opacity="${FADE}"` : ""}><rect x="${n.x}" y="${n.y}" width="${NOTE_W}" height="${NOTE_H}" rx="3" fill="${fill[n.kind] ?? EX.screen}"${edge ? ` stroke="${edge}"` : ""}/>`);
     if (n.inferred) out.push(`<rect x="${n.x}" y="${n.y}" width="${NOTE_W}" height="${NOTE_H}" rx="3" fill="url(#inferred)"/>`);
     if (n.kind === "screen") out.push(`<rect x="${n.x + 8}" y="${n.y + 5}" width="${NOTE_W - 16}" height="3" rx="1.5" fill="${EX.screenEdge}" fill-opacity="0.35"/>`);
     const icon = n.kind === "automation" ? GEAR : n.kind === "system" ? PLUG : null;
@@ -215,21 +222,21 @@ export function mountBoard(root, M, opts = {}) {
     const x = LABEL_W + i * COL_W;
     if (i > 0) html += `<div class="divider" style="left:${x}px;height:${H}px"></div>`;
     const status = s.status === "InDev" ? "In dev" : s.status;
-    const st = s.status ? `<span class="chip ${["Completed", "InDev"].includes(s.status) ? s.status : "other"}">${esc(status)}</span>` : "";
+    const st = s.status ? `<span class="chip ${["Completed", "InDev", "Declined"].includes(s.status) ? s.status : "other"}">${esc(status)}</span>` : "";
     const nSpecs = s.specs.length ? `${s.specs.length} spec${s.specs.length > 1 ? "s" : ""}` : "";
     const kind = s.kind === "view" ? `<span class="viewtag">View</span>` : "";
     const label = [`${s.kind === "view" ? "View slice" : "Slice"} ${spaced(s.name)}`, status, nSpecs, s.story].filter(Boolean).join(", ");
-    html += `<button type="button" class="col-head" data-id="slice:${i}" tabindex="-1" aria-label="${esc(label)}" style="left:${x + 18}px;width:${COL_W - 36}px;height:${HEAD_H}px"><span class="sn">${esc(spaced(s.name))}</span><span class="meta">${kind}${st}${nSpecs ? `<span>${nSpecs}</span>` : ""}${s.story ? `<span>${esc(s.story)}</span>` : ""}</span></button>`;
+    html += `<button type="button" class="col-head${s.status === "Declined" ? " declined" : ""}" data-id="slice:${i}" tabindex="-1" aria-label="${esc(label)}" style="left:${x + 18}px;width:${COL_W - 36}px;height:${HEAD_H}px"><span class="sn">${esc(spaced(s.name))}</span><span class="meta">${kind}${st}${nSpecs ? `<span>${nSpecs}</span>` : ""}${s.story ? `<span>${esc(s.story)}</span>` : ""}</span></button>`;
   });
   notes.forEach(n => {
     const k = n.kind === "automation" ? `${GEAR}${KIND.automation}` : n.kind === "system" ? `${PLUG}${KIND.system}` : n.inferred ? "Command · inferred" : esc(kindName(n.kind));
     const label = `${n.inferred ? "Inferred command" : kindName(n.kind)} ${spaced(n.name)}, in ${laneLabel.get(n.lane)}, slice ${spaced(M.slices[n.slice].name)}`;
-    html += `<button type="button" class="note ${esc(n.kind)}${n.inferred ? " inferred" : ""}" data-id="${n.id}" data-slice="${n.slice}" tabindex="-1" aria-label="${esc(label)}" style="left:${n.x}px;top:${n.y}px;width:${NOTE_W}px;height:${NOTE_H}px"><span class="k" aria-hidden="true">${k}</span><span class="nm" aria-hidden="true">${esc(spaced(n.name))}</span></button>`;
+    html += `<button type="button" class="note ${esc(n.kind)}${n.inferred ? " inferred" : ""}${isDeclined(M, n) ? " declined" : ""}" data-id="${n.id}" data-slice="${n.slice}" tabindex="-1" aria-label="${esc(label)}" style="left:${n.x}px;top:${n.y}px;width:${NOTE_W}px;height:${NOTE_H}px"><span class="k" aria-hidden="true">${k}</span><span class="nm" aria-hidden="true">${esc(spaced(n.name))}</span></button>`;
   });
   html += `<svg width="${W}" height="${H}" viewBox="0 0 ${W} ${H}" aria-hidden="true"><defs>
     <marker id="arrow-${id}" class="m-arrow" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0,0 L10,5 L0,10 z"/></marker>
     <marker id="arrowHot-${id}" class="m-hot" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0,0 L10,5 L0,10 z"/></marker></defs>
-    ${edges.map((e, i) => `<path class="edge" data-e="${i}" d="${path(e)}" marker-end="url(#arrow-${id})"/>`).join("")}</svg>`;
+    ${edges.map((e, i) => `<path class="edge${isDeclined(M, e.a) ? " declined" : ""}" data-e="${i}" d="${path(e)}" marker-end="url(#arrow-${id})"/>`).join("")}</svg>`;
   board.innerHTML = html;
 
   // ---- zoom ----
@@ -288,7 +295,7 @@ export function mountBoard(root, M, opts = {}) {
   function sliceSummary(s) {
     const i = sliceOf(s);
     const head = `<h2><span class="kind slice">${s.kind === "view" ? "View slice" : "Slice"}</span>${esc(spaced(s.name))}</h2>`;
-    const meta = `<dt>Status</dt><dd>${esc(s.status ?? "—")}</dd>${s.story ? `<dt>Story</dt><dd>${esc(s.story)}</dd>` : ""}`;
+    const meta = `<dt>Status</dt><dd>${esc(s.status ?? "—")}</dd>${s.description ? `<dt>${s.status === "Declined" ? "Why declined" : "Description"}</dt><dd>${esc(s.description)}</dd>` : ""}${s.story ? `<dt>Story</dt><dd>${esc(s.story)}</dd>` : ""}`;
     if (s.kind === "view") return `<div class="panel">${head}<dl class="kv">${meta}<dt>Read model</dt><dd>${sel(`${i}:view`, spaced(s.view))}</dd>
         <dt>Read by</dt><dd>${s.readBy.map((r, k) => triggerText(r, `${i}:read:${k}`)).join("<br>") || "—"}</dd></dl><div><h3>Specs</h3>${specsHtml(s)}</div></div>`;
     return `<div class="panel">${head}<dl class="kv">${meta}
