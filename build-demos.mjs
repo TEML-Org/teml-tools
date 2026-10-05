@@ -2,7 +2,7 @@
 import { boardData } from "./board-data.mjs";
 import { page } from "./page.mjs";
 import fs from "fs";
-const ex = f => new URL("../../Examples/" + f, import.meta.url).pathname;
+const ex = f => new URL("./spec/Examples/" + f, import.meta.url).pathname;
 const DEMOS = [
   {
     key: "actors", tab: "Actors & screens", file: ex("features/actors-and-screens.teml.yaml"), select: "PlaceOrder",

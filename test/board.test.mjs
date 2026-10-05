@@ -7,11 +7,11 @@ import { layout } from "../board/board.js";
 
 const here = f => new URL(f, import.meta.url).pathname;
 const read = f => fs.readFileSync(f, "utf8");
-const hotel = read(here("../../../Examples/hotel.teml.yaml"));
+const hotel = read(here("../spec/Examples/hotel.teml.yaml"));
 const placed = L => L.notes.every(n => Number.isFinite(n.x) && Number.isFinite(n.y)) && L.lanes.every(l => Number.isFinite(l.y));
 const laneOf = (L, kind, name) => L.notes.find(n => n.kind === kind && n.name === name)?.lane;
 
-const files = ["../../../Examples/", "../../../Examples/features/", "fixtures/"]
+const files = ["../spec/Examples/", "../spec/Examples/features/", "fixtures/"]
   .flatMap(d => fs.readdirSync(here(d)).filter(f => f.endsWith(".yaml")).map(f => here(d + f)));
 for (const file of files) test(`layout of ${file.split("/").pop()} places every sticky`, () => {
   const { model } = parse(read(file));

@@ -1,18 +1,31 @@
-# TEML prototype tools
+# TEML tools
 
-Prototype tools written while testing the TEML spec against the hotel example. They support `teml.org/v-alpha-003`. They are a starting point for the reusable viewer in [issue #2](https://github.com/TEML-Org/Teml-spec/issues/2), not a finished product.
+Tools for [TEML](https://teml.org), the Event Modeling language: `teml-core` (parse, check and model a TEML document), the `<teml-board>` web component, and, next, the viewer. They support `teml.org/v-alpha-003`. The plan is in [Teml-spec issue #2](https://github.com/TEML-Org/Teml-spec/issues/2); phases 1 (`teml-core`) and 2 (`<teml-board>`) are done.
+
+These tools started in `tools/prototype` of [TEML-Org/Teml-spec](https://github.com/TEML-Org/Teml-spec) and moved here, with their history, on 2026-10-05.
+
+## The spec
+
+The spec repo is a git submodule at `spec/`, pinned to the commit these tools support. The schema, examples and demos all come from it. To move to a newer spec:
+
+```sh
+git -C spec fetch && git -C spec checkout <commit>   # usually origin/main
+npm run validate && npm run check && npm test       # then commit the bump in its own PR
+```
+
+Clone with `git clone --recurse-submodules`, or run `git submodule update --init` after cloning.
 
 | File | What it does |
 |---|---|
 | `teml-core.mjs` | Parses a TEML document, checks the semantic rules in spec §14 (references, types, change and view slices, view updates, triggers, and specs), and returns the normalized model below. Every problem has a line number. No file or DOM access, so it also runs in a browser. |
 | `check.mjs` | Command-line wrapper around `teml-core.mjs`. Reports errors for compliant documents and warnings for sketches. |
-| `validate.mjs` | Checks documents against a JSON Schema, such as [`schema/teml-alpha-003.schema.json`](../../schema/teml-alpha-003.schema.json), with line numbers. This covers structure only. |
+| `validate.mjs` | Checks documents against a JSON Schema, such as [`schema/teml-alpha-003.schema.json`](spec/schema/teml-alpha-003.schema.json), with line numbers. This covers structure only. |
 | `board-data.mjs` | Reads a TEML file for a page: its source, its name, and the facts line for the page header. |
 | `test/` | Tests for `teml-core.mjs` and the board layout. Each broken file in `test/fixtures/` lists the errors it must produce in `# expect:` comments. |
 | `board/` | The `<teml-board>` web component (`teml-board.js`), the renderer it wraps (`board.js`: `layout(model)` and `mountBoard(element, model)`), its styles (`board.css`, plus the colour tokens in `tokens.css` that pages share) and its toolbar. |
 | `bundle.mjs` + `build.mjs` | Bundle `<teml-board>` and the YAML parser into one script with esbuild. |
 | `build-board.mjs` + `board-template.html` | Writes a self-contained HTML page with one model's board. |
-| `build-demos.mjs` + `demo-template.html` | Writes a demo page with a tab per feature example (`Examples/features/`) and the hotel model. |
+| `build-demos.mjs` + `demo-template.html` | Writes a demo page with a tab per feature example (`spec/Examples/features/`) and the hotel model. teml.org/demos is this page, copied in by the site's sync script. |
 | `page.mjs` + `page.css` | Fill a page template with the page styles, the bundled `<teml-board>` script and the page's data. |
 
 ## Usage
@@ -20,10 +33,9 @@ Prototype tools written while testing the TEML spec against the hotel example. T
 Requires Node 18 or later.
 
 ```sh
-cd tools/prototype
 npm install
 npm run validate   # schema check of the compliant examples
-npm run check      # semantic checks of every .teml.yaml file in Examples/
+npm run check      # semantic checks of every .teml.yaml file in spec/Examples/
 npm test           # teml-core and board layout tests, including the broken fixtures
 npm run build      # writes out/teml-board.js, the <teml-board> script
 npm run board      # writes out/hotel-board.html; open it in a browser

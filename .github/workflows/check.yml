@@ -1,0 +1,28 @@
+# Validates and checks the spec's examples with these tools, runs the tests, and builds <teml-board>.
+# The spec comes from the pinned spec/ submodule, so bumping it runs the tools against the new spec.
+name: Check
+
+on:
+  pull_request:
+  push:
+    branches: [main]
+
+permissions:
+  contents: read
+
+jobs:
+  check:
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          submodules: true
+      - uses: actions/setup-node@v7
+        with:
+          node-version: 22
+          cache: npm
+      - run: npm ci
+      - run: npm run validate
+      - run: npm run check
+      - run: npm test
+      - run: npm run build

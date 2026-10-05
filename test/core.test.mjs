@@ -9,7 +9,7 @@ const here = f => new URL(f, import.meta.url).pathname;
 const read = f => fs.readFileSync(f, "utf8");
 const errors = r => r.problems.filter(p => p.level === "error").map(p => `${p.code} line ${p.line}`).sort();
 
-const examples = ["../../../Examples/", "../../../Examples/features/"]
+const examples = ["../spec/Examples/", "../spec/Examples/features/"]
   .flatMap(d => fs.readdirSync(here(d)).filter(f => f.endsWith(".yaml")).map(f => here(d + f)));
 
 for (const file of examples) test(`example ${file.split("/").pop()} has no errors and a model`, () => {
@@ -29,7 +29,7 @@ for (const f of fs.readdirSync(here("fixtures/"))) test(`fixture ${f}`, () => {
 });
 
 test("the hotel model has the board's lanes and slices", () => {
-  const { model } = parse(read(here("../../../Examples/hotel.teml.yaml")));
+  const { model } = parse(read(here("../spec/Examples/hotel.teml.yaml")));
   assert.equal(model.slices.length, 15);
   assert.equal(model.actors.length, 4);
   assert.deepEqual(model.systems.map(s => s.name), ["PaymentProvider"]);
@@ -37,14 +37,14 @@ test("the hotel model has the board's lanes and slices", () => {
 });
 
 test("a sketch gets warnings, not errors", () => {
-  const r = parse(read(here("../../../Examples/user-sketch.teml.yaml")));
+  const r = parse(read(here("../spec/Examples/user-sketch.teml.yaml")));
   assert.equal(r.model.compliant, false);
   assert.deepEqual(errors(r), []);
   assert.ok(r.problems.length > 0);
 });
 
 test("a reference moves an event to its aggregate", () => {
-  const src = read(here("../../../Examples/hotel.teml.yaml"));
+  const src = read(here("../spec/Examples/hotel.teml.yaml"));
   const slice = m => m.slices.find(s => s.kind === "change" && s.agg === "RoomAgg");
   const before = slice(parse(src).model);
   const after = parse(src.replace(/agg: RoomAgg\b/, "agg: BookingAgg")).model.slices.find(s => s.name === before.name);
