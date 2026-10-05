@@ -1,8 +1,12 @@
 # TEML tools
 
-Tools for [TEML](https://teml.org), the Event Modeling language: `teml-core` (parse, check and model a TEML document), the `<teml-board>` web component, and, next, the viewer. They support `teml.org/v-alpha-003`. The plan is in [Teml-spec issue #2](https://github.com/TEML-Org/Teml-spec/issues/2); phases 1 (`teml-core`) and 2 (`<teml-board>`) are done.
+Tools for [TEML](https://teml.org), the Event Modeling language, served at [tools.teml.org](https://tools.teml.org/): `teml-core` (parse, check and model a TEML document), the `<teml-board>` web component, and, next, the viewer. They support `teml.org/v-alpha-003`. The plan is in [Teml-spec issue #2](https://github.com/TEML-Org/Teml-spec/issues/2); phases 1 (`teml-core`) and 2 (`<teml-board>`) are done.
 
 These tools started in `tools/prototype` of [TEML-Org/Teml-spec](https://github.com/TEML-Org/Teml-spec) and moved here, with their history, on 2026-10-05.
+
+## tools.teml.org
+
+`npm run site` builds the public site into `out/site/`: the viewer at `/` and `teml-board.js` for other pages to embed. It runs on the Ezley AKS cluster: every push to `main` builds a container (`Dockerfile`, nginx) and deploys it with Helm (`.github/workflows/deploy.yml`, `deploy/helm/teml-tools`). One-time setup and checks are in [`deploy/DEPLOYMENT.md`](deploy/DEPLOYMENT.md). teml.org/demos is still built here and copied into the teml.org site by its sync script.
 
 ## The spec
 
@@ -26,6 +30,7 @@ Clone with `git clone --recurse-submodules`, or run `git submodule update --init
 | `bundle.mjs` + `build.mjs` | Bundle `<teml-board>` and the YAML parser into one script with esbuild. |
 | `build-board.mjs` + `board-template.html` | Writes a self-contained HTML page with one model's board. |
 | `build-demos.mjs` + `demo-template.html` | Writes a demo page with a tab per feature example (`spec/Examples/features/`) and the hotel model. teml.org/demos is this page, copied in by the site's sync script. |
+| `build-site.mjs` | Builds tools.teml.org into `out/site/`: the viewer as `index.html`, plus `teml-board.js`. |
 | `build-viewer.mjs` + `viewer-template.html` | Writes the viewer: a self-contained page with an editor beside the board and the spec's examples built in. |
 | `page.mjs` + `page.css` | Fill a page template with the page styles, the bundled `<teml-board>` script and the page's data. |
 
@@ -42,6 +47,7 @@ npm run build      # writes out/teml-board.js, the <teml-board> script
 npm run board      # writes out/hotel-board.html; open it in a browser
 npm run demos      # writes out/demos.html, one tab per feature
 npm run viewer     # writes out/viewer/index.html, the viewer
+npm run site       # writes out/site/, tools.teml.org
 ```
 
 `validate` and `check` exit non-zero when a file has errors (sketch warnings don't count). CI runs them, the tests and the build on every PR (`.github/workflows/check.yml`).

@@ -27,3 +27,26 @@ jobs:
       - run: npm test
       - run: npm run build
       - run: npm run viewer
+
+  # Builds the tools.teml.org image without pushing it, so a broken Dockerfile can't be merged.
+  image:
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          submodules: true
+      - uses: docker/setup-buildx-action@v4
+      - name: Build image
+        uses: docker/build-push-action@v7
+        with:
+          context: .
+          push: false
+          load: true
+          tags: teml-tools:check
+      - name: Serve and fetch the site
+        run: |
+          docker run -d --name site -p 8080:8080 teml-tools:check
+          for i in $(seq 1 20); do curl -sf http://localhost:8080/ >/dev/null && break; sleep 1; done
+          curl -sf http://localhost:8080/ | grep -q "<title>TEML Viewer</title>"
+          curl -sfI http://localhost:8080/teml-board.js | grep -qi "access-control-allow-origin: \*"
+          echo "site serves the viewer and teml-board.js"
