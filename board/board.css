@@ -39,6 +39,9 @@
   .chip.InDev { border: 1px solid var(--ink); color: var(--ink); }
   .chip.InDev::before { content: ""; display: inline-block; width: 6px; height: 6px; border-radius: 50%; background: currentColor; margin-right: 4px; vertical-align: 1px; }
   .chip.other { border: 1px dashed var(--muted); color: var(--muted); }
+  .chip.Declined { background: var(--label-bg); color: var(--muted); }
+  .col-head.declined .sn { color: var(--muted); text-decoration: line-through; }
+  .note.declined:not(.sel):not(.linked), .edge.declined:not(.hot) { opacity: .35; }
 
   .note { position: absolute; z-index: 2; box-sizing: border-box; display: flex; flex-direction: column; justify-content: center; gap: 2px; padding: 6px 10px; border: 0; border-radius: 3px; text-align: left; color: var(--note-ink); cursor: pointer; box-shadow: 0 1px 0 rgba(0,0,0,.08), 0 2px 6px rgba(0,0,0,.08); transition: transform .12s ease, box-shadow .12s ease, opacity .12s ease; }
   .note .nm { font: 600 13.5px/1.2 var(--cond); overflow-wrap: anywhere; }

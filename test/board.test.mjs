@@ -94,7 +94,7 @@ test("toSVG draws every sticky and arrow, with no unset values", () => {
     assert.ok(svg.startsWith('<svg xmlns="http://www.w3.org/2000/svg"'), file);
     assert.ok(svg.endsWith("</svg>"), file);
     assert.doesNotMatch(svg, /NaN|undefined|null/, file);
-    assert.equal((svg.match(/<g><rect /g) ?? []).length, L.notes.length, file);
+    assert.equal((svg.match(/<g( opacity="[\d.]+")?><rect /g) ?? []).length, L.notes.length, file);
     assert.equal((svg.match(/marker-end="url\(#arrow\)"/g) ?? []).length, L.edges.length, file);
     assert.match(svg, new RegExp(`width="${L.W}" height="${L.H}"`), file);
   }
@@ -105,4 +105,15 @@ test("toSVG escapes names and draws an empty model", () => {
   assert.match(svg, /A&lt;b&gt;&amp;C/);
   assert.doesNotMatch(svg, /<b>/);
   assert.match(toSVG(parse("metadata: { name: Empty }\n").model), /<\/svg>$/);
+});
+
+test("a declined slice is drawn faded and struck through, with its reason in the panel", () => {
+  const { model } = parse(read(here("../spec/Examples/user-compliant.teml.yaml")));
+  const i = model.slices.findIndex(s => s.status === "Declined");
+  assert.ok(i >= 0);
+  const L = layout(model), svg = toSVG(model);
+  const faded = (svg.match(/<g opacity="0.35"><rect /g) ?? []).length;
+  assert.equal(faded, L.notes.filter(n => n.slice === i).length);
+  assert.match(svg, /text-decoration="line-through">Delete User</);
+  assert.match(svg, />DECLINED</);
 });
