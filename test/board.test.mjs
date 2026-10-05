@@ -3,7 +3,7 @@ import { test } from "node:test";
 import assert from "node:assert/strict";
 import fs from "fs";
 import { parse } from "../teml-core.mjs";
-import { layout } from "../board/board.js";
+import { layout, toSVG } from "../board/board.js";
 
 const here = f => new URL(f, import.meta.url).pathname;
 const read = f => fs.readFileSync(f, "utf8");
@@ -84,4 +84,25 @@ test("repeated names in different slices keep distinct ids", () => {
 `);
   const ids = layout(r.model).notes.map(n => n.id);
   assert.equal(new Set(ids).size, ids.length);
+});
+
+test("toSVG draws every sticky and arrow, with no unset values", () => {
+  for (const file of files) {
+    const { model } = parse(read(file));
+    if (!model) continue;
+    const L = layout(model), svg = toSVG(model);
+    assert.ok(svg.startsWith('<svg xmlns="http://www.w3.org/2000/svg"'), file);
+    assert.ok(svg.endsWith("</svg>"), file);
+    assert.doesNotMatch(svg, /NaN|undefined|null/, file);
+    assert.equal((svg.match(/<g><rect /g) ?? []).length, L.notes.length, file);
+    assert.equal((svg.match(/marker-end="url\(#arrow\)"/g) ?? []).length, L.edges.length, file);
+    assert.match(svg, new RegExp(`width="${L.W}" height="${L.H}"`), file);
+  }
+});
+
+test("toSVG escapes names and draws an empty model", () => {
+  const svg = toSVG(parse(`slices:\n  - "A<b>&C": { agg: X, events: [ Done ] }\n`).model);
+  assert.match(svg, /A&lt;b&gt;&amp;C/);
+  assert.doesNotMatch(svg, /<b>/);
+  assert.match(toSVG(parse("metadata: { name: Empty }\n").model), /<\/svg>$/);
 });

@@ -22,7 +22,7 @@ Clone with `git clone --recurse-submodules`, or run `git submodule update --init
 | `validate.mjs` | Checks documents against a JSON Schema, such as [`schema/teml-alpha-003.schema.json`](spec/schema/teml-alpha-003.schema.json), with line numbers. This covers structure only. |
 | `board-data.mjs` | Reads a TEML file for a page: its source, its name, and the facts line for the page header. |
 | `test/` | Tests for `teml-core.mjs` and the board layout. Each broken file in `test/fixtures/` lists the errors it must produce in `# expect:` comments. |
-| `board/` | The `<teml-board>` web component (`teml-board.js`), the renderer it wraps (`board.js`: `layout(model)` and `mountBoard(element, model)`), its styles (`board.css`, plus the colour tokens in `tokens.css` that pages share) and its toolbar. |
+| `board/` | The `<teml-board>` web component (`teml-board.js`), the renderer it wraps (`board.js`: `layout(model)`, `mountBoard(element, model)`, and `toSVG(model)`, which also runs in Node), its styles (`board.css`, plus the colour tokens in `tokens.css` that pages share) and its toolbar. |
 | `bundle.mjs` + `build.mjs` | Bundle `<teml-board>` and the YAML parser into one script with esbuild. |
 | `build-board.mjs` + `board-template.html` | Writes a self-contained HTML page with one model's board. |
 | `build-demos.mjs` + `demo-template.html` | Writes a demo page with a tab per feature example (`spec/Examples/features/`) and the hotel model. teml.org/demos is this page, copied in by the site's sync script. |
@@ -108,6 +108,7 @@ A framework-free web component. One script, with the YAML parser bundled in, is 
 - **Attributes:** `src`; `select`, the slice to show first; `theme`, `light` or `dark` (by default it follows the OS); `hide-problems`, for a page that lists problems itself, as the viewer does.
 - **Problems:** errors and warnings are listed above the board with their line numbers, and `board.problems` holds them. A reference to something that isn't declared, such as `agg: Nope`, still draws, in a lane marked "not declared". When the YAML doesn't parse, the last good board stays.
 - **Events:** `teml-load`, with `detail: { model, problems }`, after every load.
+- **Export:** the toolbar's **SVG** and **PNG** buttons download the board, named after the model. From script, `board.toSVG()` returns SVG text and `board.toPNG()` resolves to a PNG `Blob`. Exports always use the light colours, include every slice whatever the zoom, and leave out selection highlights. A PNG is drawn at up to 2x, scaled down for very large boards to stay within the canvas size browsers allow. An SVG opened as an image can't load web fonts, so its text uses system fonts; long names wrap to a third line before they are cut.
 - **Keyboard:** the board is one tab stop. Arrow keys move to the nearest sticky or slice heading, Home and End go to the first and last slice, and Enter shows details. Each sticky's accessible name gives its kind, name, lane and slice.
 - **Styling:** it draws inside a shadow root, so page styles don't leak in. Colours are CSS custom properties (see `board/tokens.css`), which a page can override on the element, such as `teml-board { --cmd: #7ab; }`. It uses IBM Plex when the page loads it, and system fonts otherwise.
 

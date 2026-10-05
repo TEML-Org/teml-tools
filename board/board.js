@@ -96,6 +96,100 @@ function path(e) {
   return `M${x1},${y1} C${x2},${y1} ${x2},${y1 + (y2 - y1) * 0.35} ${x2},${y2}`;
 }
 
+// ---- export: the board as one standalone SVG, for documents and slides ----
+// Light colours (tokens.css), fixed so an export looks the same wherever it is opened.
+// An SVG opened as an image can't load web fonts, so text falls back to the stacks below.
+const EX = {
+  board: "#ffffff", line: "#d4d9df", label: "#f0f3f6", laneAlt: "#f7f8f9", ink: "#1b2128", muted: "#5b6573", arrow: "#7a8491", noteInk: "#1b2027",
+  cmd: "#86bdf2", evt: "#f7ab5e", view: "#93d494", screen: "#ffffff", screenEdge: "#98a2ae", automation: "#d3cbf1", sys: "#dbe9ec", sysEdge: "#6f8e96", err: "#c8423b",
+  sans: "'IBM Plex Sans', 'Helvetica Neue', Arial, sans-serif", cond: "'IBM Plex Sans Condensed', 'Arial Narrow', 'Helvetica Neue', Arial, sans-serif",
+};
+const iconPath = svg => svg.match(/ d="([^"]+)"/)[1];
+// Text width without a DOM: a deliberately wide estimate, so wrapped names don't overflow in fallback fonts.
+const textW = (s, size, em = 0.56) => String(s).length * size * em;
+function wrap(text, width, size, lines = 2) {
+  const out = [];
+  let cur = "";
+  for (const w of String(text).split(" ")) {
+    const next = cur ? cur + " " + w : w;
+    if (textW(next, size) <= width || !cur) cur = next; else { out.push(cur); cur = w; }
+  }
+  if (cur) out.push(cur);
+  if (out.length <= lines) return out;
+  const kept = out.slice(0, lines);
+  let last = kept[lines - 1];
+  while (last.length > 1 && textW(last + "…", size) > width) last = last.slice(0, -1);
+  kept[lines - 1] = last + "…";
+  return kept;
+}
+
+export function toSVG(M) {
+  const { notes, edges, lanes, W, H } = layout(M);
+  const fill = { cmd: EX.cmd, evt: EX.evt, view: EX.view, automation: EX.automation, screen: EX.screen, system: EX.sys };
+  const out = [];
+  const t = (x, y, s, a = "") => out.push(`<text x="${x}" y="${y}"${a}>${esc(s)}</text>`);
+  out.push(`<svg xmlns="http://www.w3.org/2000/svg" width="${W}" height="${H}" viewBox="0 0 ${W} ${H}" font-family="${EX.sans}">`,
+    `<title>${esc(M.metadata?.name ?? "Event model")}</title>`,
+    `<defs><marker id="arrow" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0,0 L10,5 L0,10 z" fill="${EX.arrow}"/></marker>`,
+    `<pattern id="inferred" width="8" height="8" patternUnits="userSpaceOnUse" patternTransform="rotate(45)"><rect width="2" height="8" fill="#ffffff" fill-opacity="0.35"/></pattern></defs>`,
+    `<rect width="${W}" height="${H}" fill="${EX.board}"/>`);
+  // lanes, with their labels on the left
+  lanes.forEach((l, i) => {
+    if (i % 2) out.push(`<rect x="0" y="${l.y}" width="${W}" height="${l.h}" fill="${EX.laneAlt}"/>`);
+    out.push(`<line x1="0" y1="${l.y + 0.5}" x2="${W}" y2="${l.y + 0.5}" stroke="${EX.line}"/>`,
+      `<rect x="0" y="${l.y}" width="${LABEL_W}" height="${l.h}" fill="${EX.label}"/>`);
+    const mid = l.y + l.h / 2, subLines = l.sub ? wrap(l.sub.toUpperCase(), LABEL_W - 28, 9.5, 2) : [];
+    const labelLines = wrap(l.label, LABEL_W - 28, 13, 2), block = labelLines.length * 16 + subLines.length * 12;
+    let y = mid - block / 2 + 12;
+    labelLines.forEach(s => { t(14, y, s, ` font-family="${EX.cond}" font-size="13" font-weight="600" fill="${EX.ink}"`); y += 16; });
+    subLines.forEach(s => { t(14, y - 2, s, ` font-size="9.5" letter-spacing="0.5" fill="${l.undeclared ? EX.err : EX.muted}"`); y += 12; });
+  });
+  out.push(`<line x1="${LABEL_W - 0.5}" y1="${HEAD_H}" x2="${LABEL_W - 0.5}" y2="${H}" stroke="${EX.line}"/>`);
+  // slice columns: dividers and headings
+  M.slices.forEach((s, i) => {
+    const x = LABEL_W + i * COL_W;
+    if (i > 0) out.push(`<line x1="${x}" y1="0" x2="${x}" y2="${H}" stroke="${EX.line}" stroke-dasharray="4 4"/>`);
+    const hx = x + 22;
+    t(hx, 28, wrap(spaced(s.name), COL_W - 44, 16, 1)[0], ` font-family="${EX.cond}" font-size="16" font-weight="700" fill="${EX.ink}"`);
+    let mx = hx;
+    const chip = (label, bg, fg, stroke, dash) => {
+      const w = textW(label, 9, 0.72) + 12;
+      out.push(`<rect x="${mx}" y="37" width="${w}" height="15" rx="${bg === EX.view ? 3 : 7.5}" fill="${bg}"${stroke ? ` stroke="${stroke}"${dash ? ' stroke-dasharray="3 2"' : ""}` : ""}/>`);
+      t(mx + 6, 48, label, ` font-size="9" font-weight="600" letter-spacing="0.5" fill="${fg}"`);
+      mx += w + 6;
+    };
+    if (s.kind === "view") chip("VIEW", EX.view, EX.noteInk);
+    if (s.status === "Completed") chip("COMPLETED", EX.ink, "#ffffff");
+    else if (s.status === "InDev") chip("IN DEV", "none", EX.ink, EX.ink);
+    else if (s.status) chip(s.status.toUpperCase(), "none", EX.muted, EX.muted, true);
+    const rest = [s.specs.length ? `${s.specs.length} spec${s.specs.length > 1 ? "s" : ""}` : "", s.story ?? ""].filter(Boolean).join("   ");
+    if (rest) t(mx, 48, rest, ` font-size="10.5" fill="${EX.muted}"`);
+  });
+  // arrows under the stickies
+  edges.forEach(e => out.push(`<path d="${path(e)}" fill="none" stroke="${EX.arrow}" stroke-width="1.4" marker-end="url(#arrow)"/>`));
+  // stickies
+  notes.forEach(n => {
+    const edge = n.kind === "screen" ? EX.screenEdge : n.kind === "system" ? EX.sysEdge : null;
+    out.push(`<g><rect x="${n.x}" y="${n.y}" width="${NOTE_W}" height="${NOTE_H}" rx="3" fill="${fill[n.kind] ?? EX.screen}"${edge ? ` stroke="${edge}"` : ""}/>`);
+    if (n.inferred) out.push(`<rect x="${n.x}" y="${n.y}" width="${NOTE_W}" height="${NOTE_H}" rx="3" fill="url(#inferred)"/>`);
+    if (n.kind === "screen") out.push(`<rect x="${n.x + 8}" y="${n.y + 5}" width="${NOTE_W - 16}" height="3" rx="1.5" fill="${EX.screenEdge}" fill-opacity="0.35"/>`);
+    const icon = n.kind === "automation" ? GEAR : n.kind === "system" ? PLUG : null;
+    const kind = (n.inferred ? "Command · inferred" : kindName(n.kind)).toUpperCase();
+    // Two lines at 13px; a longer name gets three at 12px before anything is cut.
+    let size = 13, name = wrap(spaced(n.name), NOTE_W - 20, 13, 3);
+    if (name.length > 2) { size = 12; name = wrap(spaced(n.name), NOTE_W - 20, 12, 3); }
+    const step = size + 2;
+    let y = n.y + (name.length > 2 ? 13 : name.length > 1 ? 18 : 23);
+    if (icon) out.push(`<path d="${iconPath(icon)}" transform="translate(${n.x + 10},${y - 8}) scale(0.62)" fill="${EX.noteInk}" fill-opacity="0.7"/>`);
+    t(n.x + (icon ? 22 : 10), y, kind, ` font-size="9" letter-spacing="0.5" fill="${EX.noteInk}" fill-opacity="0.7"`);
+    y += step;
+    name.forEach(s => { t(n.x + 10, y, s, ` font-family="${EX.cond}" font-size="${size}" font-weight="600" fill="${EX.noteInk}"`); y += step; });
+    out.push(`</g>`);
+  });
+  out.push(`</svg>`);
+  return out.join("\n");
+}
+
 export function mountBoard(root, M, opts = {}) {
   const id = ++uid, ac = new AbortController(), on = { signal: ac.signal };
   const board = root.querySelector(".board"), detail = root.querySelector(".detail");

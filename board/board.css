@@ -13,6 +13,9 @@
   .zoom button + button { border-left: 1px solid var(--line); }
   .zoom output { font: 500 13px var(--mono); padding: 6px 10px; border-left: 1px solid var(--line); min-width: 5ch; text-align: center; font-variant-numeric: tabular-nums; }
   .zoom button:hover { background: var(--label-bg); }
+  .zoom button:disabled { color: var(--muted); cursor: default; background: none; }
+  .tools { display: flex; flex-wrap: wrap; gap: 8px; }
+  .export .lbl { font: 500 13px var(--sans); color: var(--muted); padding: 6px 4px 6px 10px; }
   button:focus-visible { outline: 2px solid var(--focus); outline-offset: 2px; }
 
   .scroller { overflow: auto; border: 1px solid var(--line); border-radius: 8px; background: var(--board); max-height: 78vh; }
