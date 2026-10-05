@@ -76,7 +76,7 @@ jobs:
         if: steps.creds.outputs.ok == 'true'
         run: |
           helm upgrade --install teml-tools deploy/helm/teml-tools \
-            --namespace $NAMESPACE --create-namespace \
+            --namespace $NAMESPACE \
             --set image.tag=sha-${{ github.sha }} \
             --wait --timeout 5m
       - name: Verify rollout
