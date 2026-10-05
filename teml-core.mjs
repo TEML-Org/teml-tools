@@ -39,7 +39,8 @@ export function parse(text) {
   };
   const problems = [];
   if (doc.errors.length) {
-    for (const e of doc.errors)
+    // Only the first: the YAML errors after it usually follow from it, often one per line.
+    for (const e of doc.errors.slice(0, 1))
       problems.push({ level: "error", code: "YAML", where: "", message: e.message.split("\n")[0].replace(/ at line \d+, column \d+:$/, ""), ...(e.linePos?.[0] ?? { line: 1, col: 1 }) });
     return { data: null, model: null, problems, lineAt };
   }

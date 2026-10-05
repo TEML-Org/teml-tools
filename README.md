@@ -26,6 +26,7 @@ Clone with `git clone --recurse-submodules`, or run `git submodule update --init
 | `bundle.mjs` + `build.mjs` | Bundle `<teml-board>` and the YAML parser into one script with esbuild. |
 | `build-board.mjs` + `board-template.html` | Writes a self-contained HTML page with one model's board. |
 | `build-demos.mjs` + `demo-template.html` | Writes a demo page with a tab per feature example (`spec/Examples/features/`) and the hotel model. teml.org/demos is this page, copied in by the site's sync script. |
+| `build-viewer.mjs` + `viewer-template.html` | Writes the viewer: a self-contained page with an editor beside the board and the spec's examples built in. |
 | `page.mjs` + `page.css` | Fill a page template with the page styles, the bundled `<teml-board>` script and the page's data. |
 
 ## Usage
@@ -40,6 +41,7 @@ npm test           # teml-core and board layout tests, including the broken fixt
 npm run build      # writes out/teml-board.js, the <teml-board> script
 npm run board      # writes out/hotel-board.html; open it in a browser
 npm run demos      # writes out/demos.html, one tab per feature
+npm run viewer     # writes out/viewer/index.html, the viewer
 ```
 
 `validate` and `check` exit non-zero when a file has errors (sketch warnings don't count). CI runs them, the tests and the build on every PR (`.github/workflows/check.yml`).
@@ -103,11 +105,20 @@ A framework-free web component. One script, with the YAML parser bundled in, is 
 ```
 
 - **Loading:** from `src`, from inline text (a `<script type="text/teml">` child, indented as you like), or from script: `board.source = text` parses TEML, `board.model = model` takes a model from `parse()`.
-- **Attributes:** `src`; `select`, the slice to show first; `theme`, `light` or `dark` (by default it follows the OS).
+- **Attributes:** `src`; `select`, the slice to show first; `theme`, `light` or `dark` (by default it follows the OS); `hide-problems`, for a page that lists problems itself, as the viewer does.
 - **Problems:** errors and warnings are listed above the board with their line numbers, and `board.problems` holds them. A reference to something that isn't declared, such as `agg: Nope`, still draws, in a lane marked "not declared". When the YAML doesn't parse, the last good board stays.
 - **Events:** `teml-load`, with `detail: { model, problems }`, after every load.
 - **Keyboard:** the board is one tab stop. Arrow keys move to the nearest sticky or slice heading, Home and End go to the first and last slice, and Enter shows details. Each sticky's accessible name gives its kind, name, lane and slice.
 - **Styling:** it draws inside a shadow root, so page styles don't leak in. Colours are CSS custom properties (see `board/tokens.css`), which a page can override on the element, such as `teml-board { --cmd: #7ab; }`. It uses IBM Plex when the page loads it, and system fonts otherwise.
+
+## Viewer
+
+`npm run viewer` writes `out/viewer/index.html`, one self-contained page with no server side. Type TEML on the left and the board redraws on the right.
+
+- **Problems:** errors and warnings are listed under the editor with their line numbers, and the line numbers in the margin turn red or bold where they are. Click a problem to jump to its line. When the YAML stops parsing, the board keeps the last version that parsed.
+- **Opening a model:** pick a built-in example (the hotel and the feature examples from the pinned spec), open a file, drag one onto the page, or link to one with `?src=<url>`. A `src` URL on another site works only if that site allows other sites to read it (CORS).
+- **Sharing:** "Copy share link" puts the whole model, compressed, in the URL hash (`#m=…`), so it never reaches a server. Later edits need a new link.
+- **Phones:** the editor and the board stack.
 
 ## Board layout
 

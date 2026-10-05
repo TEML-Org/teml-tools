@@ -5,7 +5,8 @@
 //   <teml-board><script type="text/teml"> …TEML… </script></teml-board>
 //   el.source = text;   el.model = model;   // model as returned by teml-core's parse()
 //
-// Attributes: src, select (slice to show first), theme ("light" | "dark"; default follows the OS).
+// Attributes: src, select (slice to show first), theme ("light" | "dark"; default follows the OS),
+// hide-problems (for a page that lists problems itself).
 // Read-only: problems ([{ level, code, where, message, line, col }]).
 // Event: "teml-load", detail { model, problems }, after every load. When the YAML doesn't
 // parse, the last good board stays and only the problem list changes.
@@ -103,8 +104,8 @@ class TemlBoard extends HTMLElement {
 
   #showProblems() {
     const box = this.#shadow.querySelector(".problems"), ps = this.#problems;
-    box.hidden = !ps.length;
-    if (!ps.length) return;
+    box.hidden = !ps.length || this.hasAttribute("hide-problems");
+    if (box.hidden) return;
     const n = l => ps.filter(p => p.level === l).length, errors = n("error"), warnings = n("warning");
     const count = (c, w) => c ? `${c} ${w}${c > 1 ? "s" : ""}` : "";
     box.querySelector("summary").textContent = [count(errors, "error"), count(warnings, "warning")].filter(Boolean).join(", ")

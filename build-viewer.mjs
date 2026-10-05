@@ -1,0 +1,18 @@
+// Writes the viewer: one self-contained page with the editor, the board and the spec's
+// examples built in. Usage: node build-viewer.mjs [out/viewer/index.html]
+import fs from "fs";
+import path from "path";
+import { page } from "./page.mjs";
+const ex = f => new URL("./spec/Examples/" + f, import.meta.url).pathname;
+const EXAMPLES = [
+  ["hotel", "Hotel (full model)", "hotel.teml.yaml"],
+  ["actors", "Actors and screens", "features/actors-and-screens.teml.yaml"],
+  ["views", "View slices", "features/view-slices.teml.yaml"],
+  ["systems", "External system", "features/external-system.teml.yaml"],
+  ["user", "User (compliant)", "user-compliant.teml.yaml"],
+  ["sketch", "User (sketch)", "user-sketch.teml.yaml"],
+].map(([key, title, file]) => ({ key, title, file, source: fs.readFileSync(ex(file), "utf8") }));
+const out = process.argv[2] ?? "out/viewer/index.html";
+fs.mkdirSync(path.dirname(out), { recursive: true });
+fs.writeFileSync(out, page("viewer-template.html", { DATA: { examples: EXAMPLES } }));
+console.log("wrote", out, fs.statSync(out).size, "bytes");
