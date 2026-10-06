@@ -70,3 +70,45 @@ test("a declined slice needs a description saying why (W5)", () => {
   assert.deepEqual(w5(parse(doc(""))), ["warning line 10"]);
   assert.deepEqual(w5(parse(doc("      description: Not worth it.\n"))), []);
 });
+
+// ---- parts (spec §3.2) ----
+const splitDir = here("../spec/Examples/hotel-split/");
+const splitRoot = read(splitDir + "hotel.teml.yaml");
+const splitParts = Object.fromEntries(parse(splitRoot).include.map(p => [p, read(splitDir + p)]));
+
+test("the split hotel example is the same model as the single file", () => {
+  assert.deepEqual(parse(splitRoot).include, ["setting-up.teml.yaml", "booking.teml.yaml", "housekeeping.teml.yaml"]);
+  const r = parse(splitRoot, { parts: splitParts });
+  assert.deepEqual(r.problems, []);
+  assert.deepEqual(r.model, parse(read(here("../spec/Examples/hotel.teml.yaml"))).model);
+});
+
+test("a problem in a part names the part and its line", () => {
+  const parts = { ...splitParts, "housekeeping.teml.yaml": splitParts["housekeeping.teml.yaml"].replace("agg: RoomAgg", "agg: Nope") };
+  const line = parts["housekeeping.teml.yaml"].split("\n").findIndex(l => l.includes("agg: Nope")) + 1;
+  const p = parse(splitRoot, { parts }).problems;
+  assert.deepEqual(p.map(x => [x.code, x.file, x.line, x.where]), [["E3", "housekeeping.teml.yaml", line, "slices.MarkRoomCleaned.agg"]]);
+});
+
+test("a name defined in two files is a duplicate (E2)", () => {
+  const parts = { ...splitParts, "setting-up.teml.yaml": "aggs:\n  - RoomAgg: { id: g }\n" + splitParts["setting-up.teml.yaml"] };
+  const p = parse(splitRoot, { parts }).problems.filter(x => x.code === "E2");
+  assert.deepEqual(p.map(x => [x.file, x.line]), [["setting-up.teml.yaml", 2]]);
+});
+
+test("include paths and parts are checked (E8)", () => {
+  const root = h => `${h}include:\n  - /abs.yaml\n  - https://x.org/a.yaml\n  - ../up.yaml\n  - a.yaml\n  - a.yaml\n  - missing.yaml\n  - header.yaml\n`;
+  const parts = { "a.yaml": "slices: []\n", "header.yaml": "apiVersion: teml.org/v-alpha-003\nslices: []\n" };
+  const compliant = parse(root("apiVersion: teml.org/v-alpha-003\nmetadata: { name: R }\n"), { parts });
+  const e8 = r => r.problems.filter(p => p.code === "E8").map(p => `${p.level} ${p.file ?? "root"}:${p.line}`);
+  assert.deepEqual(e8(compliant), ["error root:4", "error root:5", "error root:6", "error root:8", "error root:9", "error header.yaml:1"]);
+  assert.deepEqual(compliant.include, ["a.yaml", "missing.yaml", "header.yaml"]);
+  // The root decides: in a sketch they are warnings.
+  assert.ok(e8(parse(root(""), { parts })).every(p => p.startsWith("warning")));
+});
+
+test("a part that isn't YAML is reported in that part", () => {
+  const r = parse(splitRoot, { parts: { ...splitParts, "booking.teml.yaml": "slices: [ : :" } });
+  assert.deepEqual(r.problems.filter(p => p.code === "YAML").map(p => p.file), ["booking.teml.yaml"]);
+  assert.ok(r.model);
+});

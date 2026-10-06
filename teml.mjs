@@ -4,7 +4,9 @@
 // so CI can use it without npm or access to this repo:
 //   curl -fsSLO https://tools.teml.org/teml.mjs && node teml.mjs check model.teml.yaml
 import fs from "fs";
+import path from "path";
 import zlib from "zlib";
+import { stringify } from "yaml";
 import { parse } from "./teml-core.mjs";
 import { toSVG } from "./board/board.js";
 import { diff as diffModels, toMarkdown } from "./diff.mjs";
@@ -17,6 +19,8 @@ const VIEWER = "https://tools.teml.org/";
 const MAX_LINK = 30000;
 
 const USAGE = `Usage:
+A model split across files (include) is read from its root file.
+
   teml check <file>...             Report problems with line numbers. Errors for compliant
                                    documents, warnings for sketches. Exits 1 on any error.
   teml render <file> [-o out.svg]  Write the board as SVG, to stdout without -o. Problems go
@@ -33,13 +37,24 @@ const read = file => {
 };
 const fail = msg => { console.error(`teml: ${msg}`); process.exit(2); };
 // One line per problem, as compilers write them, so editors and CI can link to the line.
-const line = (file, p) => `${file}:${p.line}: ${p.level} ${p.code} ${p.where ? p.where + ": " : ""}${p.message}`;
+// A problem in a part names the part's file.
+const line = (file, p) => `${p.file ? path.join(path.dirname(file), p.file) : file}:${p.line}: ${p.level} ${p.code} ${p.where ? p.where + ": " : ""}${p.message}`;
+
+// Parses a file with the parts its include lists (spec §3.2), read from beside it.
+// A part that can't be read is left out of parts, and parse reports it.
+function parseFile(file) {
+  const text = read(file), first = parse(text);
+  if (!first.include.length) return { text, ...first };
+  const parts = {};
+  for (const p of first.include) try { parts[p] = fs.readFileSync(path.join(path.dirname(file), p), "utf8"); } catch {}
+  return { text, ...parse(text, { parts }) };
+}
 
 function check(files) {
   if (!files.length) fail("check needs at least one file\n\n" + USAGE);
   let errors = 0;
   for (const file of files) {
-    const { data, problems } = parse(read(file));
+    const { data, problems } = parseFile(file);
     const count = level => problems.filter(p => p.level === level).length;
     for (const p of problems) console.log(line(file, p));
     console.log(`${file} (${data?.apiVersion !== undefined ? "compliant" : "sketch"}): ${count("error")} errors, ${count("warning")} warnings`);
@@ -53,7 +68,7 @@ function render(args) {
   if (o >= 0 && !out) fail("-o needs a file name");
   const files = o >= 0 ? args.filter((a, i) => i !== o && i !== o + 1) : args;
   if (files.length !== 1) fail("render needs exactly one file\n\n" + USAGE);
-  const { model, problems } = parse(read(files[0]));
+  const { model, problems } = parseFile(files[0]);
   for (const p of problems) console.error(line(files[0], p));
   if (!model) fail(`${files[0]}: not drawn, because the YAML could not be read`);
   const svg = toSVG(model);
@@ -70,8 +85,10 @@ function diff(args) {
   const files = t >= 0 ? args.filter((a, i) => i !== t && i !== t + 1) : args;
   if (files.length !== 2) fail("diff needs two files, before and after\n\n" + USAGE);
   const [before, after] = files.map(f => {
-    const text = read(f), { model, problems } = parse(text);
-    return { f, text, model, yaml: model ? null : problems[0] };
+    const { text, data, model, problems, include } = parseFile(f);
+    // A link carries one file, so a model with parts is linked as one merged document.
+    const { include: _, ...merged } = data ?? {};
+    return { f, text: include?.length ? stringify(merged) : text, model, yaml: model ? null : problems[0] };
   });
   const notes = [before, after].filter(v => v.text.trim() && v.yaml)
     .map(v => `\`${v.f}\` could not be read as YAML (line ${v.yaml.line}: ${v.yaml.message}), so it is left out of the comparison.`);

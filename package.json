@@ -6,8 +6,8 @@
   "type": "module",
   "license": "Apache-2.0",
   "scripts": {
-    "validate": "node validate.mjs spec/schema/teml-alpha-003.schema.json spec/Examples/user-compliant.teml.yaml spec/Examples/hotel.teml.yaml spec/Examples/features/*.yaml",
-    "check": "node teml.mjs check spec/Examples/*.teml.yaml spec/Examples/features/*.yaml",
+    "validate": "node validate.mjs spec/schema/teml-alpha-003.schema.json spec/Examples/user-compliant.teml.yaml spec/Examples/hotel.teml.yaml spec/Examples/features/*.yaml spec/Examples/hotel-split/hotel.teml.yaml",
+    "check": "node teml.mjs check spec/Examples/*.teml.yaml spec/Examples/features/*.yaml spec/Examples/hotel-split/hotel.teml.yaml",
     "cli": "mkdir -p out && node build-cli.mjs out/teml.mjs",
     "test": "node --test test/*.test.mjs",
     "build": "mkdir -p out && node build.mjs out/teml-board.js",
