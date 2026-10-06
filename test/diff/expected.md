@@ -7,6 +7,8 @@
   - status: InDev → Completed
   - trigger: screen RoomSearch → screen Kiosk
   - events added: `RoomHeld`
+  - event `RoomBooked`: props added `nights` (int); changed type `roomNumber` s → int
+  - view update `Rooms`: properties added `floor`
 - **Changed** `CancelByPhone` (Declined)
   - status: Planned → Declined
   - why declined: Guests cancel online.
@@ -20,3 +22,4 @@ The slices' order on the timeline changed.
 
 - screens: added `Kiosk`
 - views: changed `Rooms`
+  - `Rooms`: props added `floor` (int)
