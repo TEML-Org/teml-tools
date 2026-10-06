@@ -96,7 +96,8 @@ function path(e) {
   return `M${x1},${y1} C${x2},${y1} ${x2},${y1 + (y2 - y1) * 0.35} ${x2},${y2}`;
 }
 
-// A declined slice stays on the board, faded, so the decision not to build it is visible.
+// A declined slice stays on the board, faded and grey, so the decision not to build it is
+// visible. Grey keeps it apart from the stickies the board dims around a selection.
 const FADE = 0.35;
 const isDeclined = (M, n) => M.slices[n.slice]?.status === "Declined";
 
@@ -135,7 +136,7 @@ export function toSVG(M) {
   const t = (x, y, s, a = "") => out.push(`<text x="${x}" y="${y}"${a}>${esc(s)}</text>`);
   out.push(`<svg xmlns="http://www.w3.org/2000/svg" width="${W}" height="${H}" viewBox="0 0 ${W} ${H}" font-family="${EX.sans}">`,
     `<title>${esc(M.metadata?.name ?? "Event model")}</title>`,
-    `<defs><marker id="arrow" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0,0 L10,5 L0,10 z" fill="${EX.arrow}"/></marker>`,
+    `<defs><filter id="declined"><feColorMatrix type="saturate" values="0"/></filter><marker id="arrow" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0,0 L10,5 L0,10 z" fill="${EX.arrow}"/></marker>`,
     `<pattern id="inferred" width="8" height="8" patternUnits="userSpaceOnUse" patternTransform="rotate(45)"><rect width="2" height="8" fill="#ffffff" fill-opacity="0.35"/></pattern></defs>`,
     `<rect width="${W}" height="${H}" fill="${EX.board}"/>`);
   // lanes, with their labels on the left
@@ -177,7 +178,7 @@ export function toSVG(M) {
   // stickies
   notes.forEach(n => {
     const edge = n.kind === "screen" ? EX.screenEdge : n.kind === "system" ? EX.sysEdge : null;
-    out.push(`<g${declined(n) ? ` opacity="${FADE}"` : ""}><rect x="${n.x}" y="${n.y}" width="${NOTE_W}" height="${NOTE_H}" rx="3" fill="${fill[n.kind] ?? EX.screen}"${edge ? ` stroke="${edge}"` : ""}/>`);
+    out.push(`<g${declined(n) ? ` opacity="${FADE}" filter="url(#declined)"` : ""}><rect x="${n.x}" y="${n.y}" width="${NOTE_W}" height="${NOTE_H}" rx="3" fill="${fill[n.kind] ?? EX.screen}"${edge ? ` stroke="${edge}"` : ""}/>`);
     if (n.inferred) out.push(`<rect x="${n.x}" y="${n.y}" width="${NOTE_W}" height="${NOTE_H}" rx="3" fill="url(#inferred)"/>`);
     if (n.kind === "screen") out.push(`<rect x="${n.x + 8}" y="${n.y + 5}" width="${NOTE_W - 16}" height="3" rx="1.5" fill="${EX.screenEdge}" fill-opacity="0.35"/>`);
     const icon = n.kind === "automation" ? GEAR : n.kind === "system" ? PLUG : null;
