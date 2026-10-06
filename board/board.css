@@ -40,6 +40,12 @@
   .chip.InDev::before { content: ""; display: inline-block; width: 6px; height: 6px; border-radius: 50%; background: currentColor; margin-right: 4px; vertical-align: 1px; }
   .chip.other { border: 1px dashed var(--muted); color: var(--muted); }
   .chip.Declined { background: var(--label-bg); color: var(--muted); }
+  /* Changes against a base version (<teml-board>.base): a chip and a bar over the column. */
+  .chip.added { border: 1px solid var(--added); color: var(--added); }
+  .chip.changed { border: 1px solid var(--changed); color: var(--changed); }
+  .col-bar { position: absolute; top: 0; height: 4px; z-index: 1; }
+  .col-bar.added { background: var(--added); } .col-bar.changed { background: var(--changed); }
+  .changes { margin: 0; padding-left: 18px; } .changes li { margin: 2px 0; }
   .col-head.declined .sn { color: var(--muted); text-decoration: line-through; }
   .note.declined:not(.sel):not(.linked), .edge.declined:not(.hot) { opacity: .35; }
   .note.declined:not(.sel):not(.linked) { filter: grayscale(1); }
