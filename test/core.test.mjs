@@ -3,7 +3,7 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import fs from "fs";
-import { parse } from "../teml-core.mjs";
+import { parse, mergedText } from "../teml-core.mjs";
 
 const here = f => new URL(f, import.meta.url).pathname;
 const read = f => fs.readFileSync(f, "utf8");
@@ -111,4 +111,11 @@ test("a part that isn't YAML is reported in that part", () => {
   const r = parse(splitRoot, { parts: { ...splitParts, "booking.teml.yaml": "slices: [ : :" } });
   assert.deepEqual(r.problems.filter(p => p.code === "YAML").map(p => p.file), ["booking.teml.yaml"]);
   assert.ok(r.model);
+});
+
+test("mergedText writes a model with parts as one document", () => {
+  const text = mergedText(parse(splitRoot, { parts: splitParts }).data);
+  assert.ok(!/^include:/m.test(text));
+  assert.deepEqual(parse(text).problems, []);
+  assert.deepEqual(parse(text).model, parse(splitRoot, { parts: splitParts }).model);
 });

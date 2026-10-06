@@ -45,6 +45,8 @@ __CSS__
   .problems .code-id { font: 600 12px/1.6 var(--mono); color: var(--err); }
   .problems .warning .code-id { color: var(--muted); }
   .problems .where { font-family: var(--mono); color: var(--muted); }
+  .problems .file { font-family: var(--mono); color: var(--ink); }
+  .problems .in-part button { cursor: default; }
   .board-pane { overflow: auto; padding: 16px; min-width: 0; background: var(--page); }
 
   body.dragging .app::after { content: "Drop a TEML file to open it"; position: fixed; inset: 12px; display: grid; place-items: center; border: 2px dashed var(--focus); border-radius: 12px; background: color-mix(in srgb, var(--page) 85%, transparent); font: 600 20px var(--cond); color: var(--ink); z-index: 10; pointer-events: none; }
@@ -67,7 +69,7 @@ __JS__
       <label class="sr-only" for="examples">Load an example</label>
       <select id="examples"><option value="">Examples…</option></select>
       <button type="button" class="btn" id="open">Open file…</button>
-      <input type="file" id="file" accept=".yaml,.yml,.teml,text/yaml,text/plain" hidden>
+      <input type="file" id="file" accept=".yaml,.yml,.teml,text/yaml,text/plain" multiple hidden>
       <button type="button" class="btn" id="compare-file" title="Mark what changed since an earlier version of this model">Compare with file…</button>
       <input type="file" id="base-file" accept=".yaml,.yml,.teml,text/yaml,text/plain" hidden>
       <button type="button" class="btn" id="share">Copy share link</button>
@@ -125,7 +127,7 @@ function draw() { board.source = src.value; }
 board.addEventListener("teml-load", e => {
   const { model, problems } = e.detail;
   marks = new Map();
-  for (const p of problems) if (p.line && marks.get(p.line) !== "bad") marks.set(p.line, p.level === "error" ? "bad" : "warn");
+  for (const p of problems) if (p.line && !p.file && marks.get(p.line) !== "bad") marks.set(p.line, p.level === "error" ? "bad" : "warn");
   drawGutter();
   const n = l => problems.filter(p => p.level === l).length, errors = n("error"), warnings = n("warning");
   const count = (c, w) => c ? `${c} ${w}${c > 1 ? "s" : ""}` : "";
@@ -133,9 +135,10 @@ board.addEventListener("teml-load", e => {
   summary.className = errors ? "err" : "";
   summary.textContent = (problems.length ? [count(errors, "error"), count(warnings, "warning")].filter(Boolean).join(", ") : "none")
     + (yamlBroken && model ? " · the board shows the last version that parsed" : "");
-  list.innerHTML = problems.map((p, i) => `<li class="${p.level}"><button type="button" data-i="${i}"><span class="ln">${p.line ? "line " + p.line : ""}</span>`
-    + `<span class="code-id">${esc(p.code)}</span><span>${esc(p.message)}${p.where ? ` <span class="where">${esc(p.where)}</span>` : ""}</span></button></li>`).join("");
-  list.onclick = ev => { const b = ev.target.closest("button"); const p = b && problems[+b.dataset.i]; if (p?.line) jump(p.line, p.col ?? 1); };
+  // A problem in a part names its file; the editor shows only the root, so it has nowhere to jump.
+  list.innerHTML = problems.map((p, i) => `<li class="${p.level}${p.file ? " in-part" : ""}"><button type="button" data-i="${i}"${p.file ? ` title="In ${esc(p.file)}. The editor shows only the root file."` : ""}><span class="ln">${p.line && !p.file ? "line " + p.line : ""}</span>`
+    + `<span class="code-id">${esc(p.code)}</span><span>${p.file ? `<span class="file">${esc(p.file)}:${p.line}</span> ` : ""}${esc(p.message)}${p.where ? ` <span class="where">${esc(p.where)}</span>` : ""}</span></button></li>`).join("");
+  list.onclick = ev => { const b = ev.target.closest("button"); const p = b && problems[+b.dataset.i]; if (p?.line && !p.file) jump(p.line, p.col ?? 1); };
   if (model?.metadata?.name) $("docname").textContent = `${model.metadata.name} · ${model.apiVersion ?? "sketch"}`;
   showChanges(e.detail.changes);
 });
@@ -173,34 +176,57 @@ function jump(line, col) {
   if (matchMedia("(max-width: 860px)").matches) src.scrollIntoView({ block: "nearest" });
 }
 
-function load(text, from, base = null) {
+// parts: for a model split across files (spec §3.2), { path: text } for the parts its include lists.
+// The editor holds the root file; the parts stay as they were loaded.
+function load(text, from, base = null, parts = {}) {
   compareWith(base);
+  board.parts = parts;
   src.value = text.replace(/\r\n?/g, "\n");
   src.scrollTop = 0;
   modified = false;
   drawGutter();
   draw();
-  say(from ? `Opened ${from}.` : "");
+  say(from ? `Opened ${from}${partsNote()}` : "");
+}
+// What the status line says about the parts the root lists, once they are loaded (or not).
+function partsNote() {
+  const want = board.include, have = want.filter(p => p in board.parts);
+  if (!want.length) return ".";
+  const missing = want.filter(p => !have.includes(p));
+  const loaded = have.length ? ` with its ${have.length === 1 ? "part" : `${have.length} parts`}, ${have.join(", ")}. The editor shows the root file` : "";
+  return missing.length
+    ? `${loaded}. It lists ${missing.length === 1 ? "a part" : `${missing.length} parts`} that couldn't be read: ${missing.join(", ")}. Open the root file and its parts together to see the whole model.`
+    : `${loaded}.`;
 }
 const keepEdits = () => !modified || confirm("Replace your edits? They aren't saved anywhere.");
 
 // ---- ways in: examples, a file, drag and drop, ?src=<url>, and a share link (#m=…) ----
 examples.addEventListener("change", () => {
   const ex = D.examples.find(e => e.key === examples.value);
-  if (ex && keepEdits()) load(ex.source, ex.file);
+  if (ex && keepEdits()) load(ex.source, ex.file, null, ex.parts);
   examples.value = "";
 });
 $("open").addEventListener("click", () => $("file").click());
-async function openFile(f) {
-  if (!f || !keepEdits()) return;
-  try { load(await f.text(), f.name); } catch { say(`Couldn't read ${f.name}.`); }
+// Several files open as one model split across files: the one with include is the root, and the
+// others are its parts, matched by file name, since a file picker doesn't give their folders.
+async function openFiles(list) {
+  const files = [...(list ?? [])];
+  if (!files.length || !keepEdits()) return;
+  let read;
+  try { read = await Promise.all(files.map(async f => ({ name: f.name, text: await f.text() }))); }
+  catch { return say(`Couldn't read ${files.map(f => f.name).join(", ")}.`); }
+  const root = read.find(f => /^include\s*:/m.test(f.text)) ?? read[0];
+  load(root.text, root.name);
+  const parts = {};
+  for (const p of board.include) { const f = read.find(f => f !== root && f.name === p.split("/").pop()); if (f) parts[p] = f.text; }
+  if (Object.keys(parts).length) { board.parts = parts; say(`Opened ${root.name}${partsNote()}`); }
 }
-$("file").addEventListener("change", e => { openFile(e.target.files[0]); e.target.value = ""; });
+$("file").addEventListener("change", e => { openFiles(e.target.files); e.target.value = ""; });
 let depth = 0;
 addEventListener("dragenter", e => { if (e.dataTransfer?.types.includes("Files")) { depth++; document.body.classList.add("dragging"); } });
 addEventListener("dragleave", () => { if (--depth <= 0) { depth = 0; document.body.classList.remove("dragging"); } });
 addEventListener("dragover", e => e.preventDefault());
-addEventListener("drop", e => { e.preventDefault(); depth = 0; document.body.classList.remove("dragging"); openFile(e.dataTransfer?.files[0]); });
+addEventListener("drop", e => { e.preventDefault(); depth = 0; document.body.classList.remove("dragging"); openFiles(e.dataTransfer?.files); });
 
 // A share link carries the whole model, compressed, in the URL hash, so it never reaches a server.
 const toB64 = bytes => btoa(Array.from(bytes, b => String.fromCharCode(b)).join("")).replace(/\+/g, "-").replace(/\//g, "_").replace(/=+$/, "");
@@ -209,12 +235,15 @@ const pipe = (data, stream) => new Response(new Blob([data]).stream().pipeThroug
 const pack = async text => toB64(new Uint8Array(await pipe(text, new CompressionStream("deflate-raw")).arrayBuffer()));
 const unpack = async s => pipe(fromB64(s), new DecompressionStream("deflate-raw")).text();
 
+// A model with parts is shared as one merged document, since the link carries one file.
 $("share").addEventListener("click", async () => {
-  const url = `${location.origin}${location.pathname}#m=${await pack(src.value)}${baseText !== null ? `&b=${await pack(baseText)}` : ""}`;
+  const merged = board.include.length > 0;
+  const url = `${location.origin}${location.pathname}#m=${await pack(merged ? board.mergedSource : src.value)}${baseText !== null ? `&b=${await pack(baseText)}` : ""}`;
   history.replaceState(null, "", url);
   modified = false;
-  say("The share link is in the address bar. It holds the whole model, so later edits need a new link.");
-  try { await navigator.clipboard.writeText(url); say(`Link copied (${(url.length / 1024).toFixed(1)} KB). It holds the whole model, so later edits need a new link.`); }
+  const holds = merged ? "It holds the whole model, its parts merged into one document" : "It holds the whole model";
+  say(`The share link is in the address bar. ${holds}, so later edits need a new link.`);
+  try { await navigator.clipboard.writeText(url); say(`Link copied (${(url.length / 1024).toFixed(1)} KB). ${holds}, so later edits need a new link.`); }
   catch { /* the address bar message stands */ }
 });
 
@@ -229,7 +258,16 @@ async function fromLocation() {
     try {
       const res = await fetch(url);
       if (!res.ok) throw new Error(`${res.status} ${res.statusText}`.trim());
-      return load(await res.text(), url.split("/").pop() || url);
+      const name = url.split("/").pop() || url;
+      load(await res.text(), name);
+      // Parts are fetched from beside the root (spec §3.2).
+      if (!board.include.length) return;
+      const parts = {}, at = new URL(url, location.href);
+      await Promise.all(board.include.map(async p => {
+        try { const r = await fetch(new URL(p, at)); if (r.ok) parts[p] = await r.text(); } catch { /* reported as missing */ }
+      }));
+      board.parts = parts;
+      return say(`Opened ${name}${partsNote()}`);
     } catch (e) { say(`Couldn't load ${url} (${e.message}). That server may not allow other sites to read it. The hotel example is shown instead.`); }
   }
   const msg = status.textContent;

@@ -7,7 +7,10 @@
 //
 // Attributes: src, select (slice to show first), theme ("light" | "dark"; default follows the OS),
 // hide-problems (for a page that lists problems itself).
-// Read-only: problems ([{ level, code, where, message, line, col }]).
+// Read-only: problems ([{ level, code, where, message, line, col, file }]).
+// A model split across files (spec §3.2): src loads the parts its include lists from beside it.
+// For source, set el.parts = { path: text } (el.include lists the paths the source asks for).
+// el.mergedSource is the model as one document: the source, or with parts, everything merged.
 // el.base = text: an earlier version of the model. The board then marks the slices added or
 // changed since it, and the slice panel lists what changed; set it to null to stop comparing.
 // Export: toSVG() returns the board as SVG text; toPNG() resolves to a PNG Blob. The toolbar's
@@ -15,7 +18,7 @@
 // Event: "teml-load", detail { model, problems, changes }, after every load; changes is the
 // diff() result from diff.mjs when a base is set, else null. When the YAML doesn't
 // parse, the last good board stays and only the problem list changes.
-import { parse } from "../teml-core.mjs";
+import { parse, mergedText } from "../teml-core.mjs";
 import { mountBoard, toSVG } from "./board.js";
 import { diff } from "../diff.mjs";
 import tokens from "./tokens.css";
@@ -33,6 +36,7 @@ const dedent = t => {
 class TemlBoard extends HTMLElement {
   static observedAttributes = ["src", "select"];
   #shadow; #ctl = null; #model = null; #problems = []; #source = null; #started = false; #req = 0; #stale = false; #base = null; #changes = null;
+  #parts = {}; #include = []; #data = null;
 
   constructor() {
     super();
@@ -108,7 +112,14 @@ class TemlBoard extends HTMLElement {
       const res = await fetch(url);
       if (!res.ok) throw new Error(`${res.status} ${res.statusText}`.trim());
       const text = await res.text();
-      if (req === this.#req) this.source = text;
+      // Parts are read from beside the file; one that can't be read is reported by parse (E8).
+      const parts = {}, at = new URL(url, document.baseURI);
+      await Promise.all(parse(text).include.map(async p => {
+        try { const r = await fetch(new URL(p, at)); if (r.ok) parts[p] = await r.text(); } catch { /* left out */ }
+      }));
+      if (req !== this.#req) return;
+      this.#parts = parts;
+      this.source = text;
     } catch (e) {
       if (req !== this.#req) return;
       this.#problems = [{ level: "error", code: "LOAD", where: "", message: `Couldn't load ${url}: ${e.message}`, line: null, col: null }];
@@ -120,17 +131,30 @@ class TemlBoard extends HTMLElement {
   get source() { return this.#source; }
   set source(text) {
     this.#source = String(text ?? "");
-    const { model, problems } = parse(this.#source);
+    const { data, model, problems, include } = parse(this.#source, { parts: this.#parts });
     this.#problems = problems;
+    this.#data = data;
+    this.#include = include;
     this.#stale = !model && !!this.#model;
     if (model) this.#draw(model);
     this.#showProblems();
     this.#emit();
   }
 
+  get parts() { return this.#parts; }
+  set parts(p) {
+    this.#parts = p ?? {};
+    if (this.#source !== null) this.source = this.#source;
+  }
+  get include() { return this.#include; }
+  get mergedSource() { return this.#include.length && this.#data ? mergedText(this.#data) : this.#source; }
+
   get model() { return this.#model; }
   set model(m) {
     this.#source = null;
+    this.#parts = {};
+    this.#include = [];
+    this.#data = null;
     this.#problems = [];
     this.#stale = false;
     this.#draw(m);
@@ -168,7 +192,7 @@ class TemlBoard extends HTMLElement {
       + (this.#stale ? " · showing the last board that parsed" : "");
     box.classList.toggle("warnings-only", !errors);
     box.open = errors > 0;
-    box.querySelector("ul").innerHTML = ps.map(p => `<li class="${p.level}"><span class="ln">${p.line ? `line ${p.line}` : ""}</span><span class="code">${esc(p.code)}</span>`
+    box.querySelector("ul").innerHTML = ps.map(p => `<li class="${p.level}"><span class="ln">${p.file ? esc(p.file) + ":" + p.line : p.line ? `line ${p.line}` : ""}</span><span class="code">${esc(p.code)}</span>`
       + `<span class="msg">${esc(p.message)}${p.where ? ` <span class="where">${esc(p.where)}</span>` : ""}</span></li>`).join("");
   }
 

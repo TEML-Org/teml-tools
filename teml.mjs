@@ -6,8 +6,7 @@
 import fs from "fs";
 import path from "path";
 import zlib from "zlib";
-import { stringify } from "yaml";
-import { parse } from "./teml-core.mjs";
+import { parse, mergedText } from "./teml-core.mjs";
 import { toSVG } from "./board/board.js";
 import { diff as diffModels, toMarkdown } from "./diff.mjs";
 
@@ -87,8 +86,7 @@ function diff(args) {
   const [before, after] = files.map(f => {
     const { text, data, model, problems, include } = parseFile(f);
     // A link carries one file, so a model with parts is linked as one merged document.
-    const { include: _, ...merged } = data ?? {};
-    return { f, text: include?.length ? stringify(merged) : text, model, yaml: model ? null : problems[0] };
+    return { f, text: include?.length && data ? mergedText(data) : text, model, yaml: model ? null : problems[0] };
   });
   const notes = [before, after].filter(v => v.text.trim() && v.yaml)
     .map(v => `\`${v.f}\` could not be read as YAML (line ${v.yaml.line}: ${v.yaml.message}), so it is left out of the comparison.`);
