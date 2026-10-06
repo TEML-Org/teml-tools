@@ -48,11 +48,14 @@ test("a new file lists every slice as added", () => {
 test("teml diff links open each version in the viewer", () => {
   const r = teml("diff", here("diff/before.teml.yaml"), here("diff/after.teml.yaml"));
   assert.equal(r.status, 0);
-  const links = [...r.stdout.matchAll(/\[(before|after)\]\((https:\/\/tools\.teml\.org\/#m=([\w-]+))\)/g)];
+  const links = [...r.stdout.matchAll(/\[(before|after)\]\(https:\/\/tools\.teml\.org\/#m=([\w-]+)(?:&b=([\w-]+))?\)/g)];
   assert.deepEqual(links.map(l => l[1]), ["before", "after"]);
-  // The viewer decodes #m= as base64url, then raw inflate.
-  assert.equal(zlib.inflateRawSync(Buffer.from(links[0][3], "base64url")).toString(), read("diff/before.teml.yaml"));
-  assert.equal(zlib.inflateRawSync(Buffer.from(links[1][3], "base64url")).toString(), read("diff/after.teml.yaml"));
+  // The viewer decodes #m= (and the base, &b=) as base64url, then raw inflate.
+  const text = s => zlib.inflateRawSync(Buffer.from(s, "base64url")).toString();
+  assert.equal(text(links[0][2]), read("diff/before.teml.yaml"));
+  assert.equal(links[0][3], undefined);
+  assert.equal(text(links[1][2]), read("diff/after.teml.yaml"));
+  assert.equal(text(links[1][3]), read("diff/before.teml.yaml"));
   assert.ok(r.stdout.endsWith(read("diff/expected.md").replace(/^### .*\n\n/, "")), "same body as expected.md");
 });
 

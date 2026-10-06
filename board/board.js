@@ -2,6 +2,8 @@
 // layout(M) places every sticky and has no DOM access, so it can be tested in Node.
 // mountBoard(root, M, opts) draws into `root`, which must contain .scroller > .board,
 // .detail, and optionally .zoom controls. <teml-board> (teml-board.js) wraps it.
+// opts.changes, a diff() result from diff.mjs, marks the slices added or changed since a base
+// version; the SVG export leaves the marks out.
 const NOTE_W = 140, NOTE_H = 54, GAP = 12, PAD = 16, LABEL_W = 136, SUB_GAP = 40, HEAD_H = 64;
 const COL_W = NOTE_W * 2 + SUB_GAP + 44;
 const TYPE_NAMES = { g: "unique identifier", s: "text", int: "whole number", dec: "decimal", bool: "true / false",
@@ -219,15 +221,18 @@ export function mountBoard(root, M, opts = {}) {
   lanes.forEach(l => {
     html += `<div class="lane${l.undeclared ? " undeclared" : ""}" style="top:${l.y}px;height:${l.h}px;width:${W}px"><div class="lane-label" style="width:${LABEL_W}px"><b>${esc(l.label)}</b>${l.sub ? `<small>${esc(l.sub)}</small>` : ""}</div></div>`;
   });
+  const changeOf = new Map((opts.changes?.slices ?? []).filter(c => c.change !== "removed").map(c => [c.name, c]));
   M.slices.forEach((s, i) => {
-    const x = LABEL_W + i * COL_W;
+    const x = LABEL_W + i * COL_W, ch = changeOf.get(s.name);
     if (i > 0) html += `<div class="divider" style="left:${x}px;height:${H}px"></div>`;
+    if (ch) html += `<div class="col-bar ${ch.change}" style="left:${x + 1}px;width:${COL_W - 2}px"></div>`;
     const status = s.status === "InDev" ? "In dev" : s.status;
     const st = s.status ? `<span class="chip ${["Completed", "InDev", "Declined"].includes(s.status) ? s.status : "other"}">${esc(status)}</span>` : "";
     const nSpecs = s.specs.length ? `${s.specs.length} spec${s.specs.length > 1 ? "s" : ""}` : "";
     const kind = s.kind === "view" ? `<span class="viewtag">View</span>` : "";
-    const label = [`${s.kind === "view" ? "View slice" : "Slice"} ${spaced(s.name)}`, status, nSpecs, s.story].filter(Boolean).join(", ");
-    html += `<button type="button" class="col-head${s.status === "Declined" ? " declined" : ""}" data-id="slice:${i}" tabindex="-1" aria-label="${esc(label)}" style="left:${x + 18}px;width:${COL_W - 36}px;height:${HEAD_H}px"><span class="sn">${esc(spaced(s.name))}</span><span class="meta">${kind}${st}${nSpecs ? `<span>${nSpecs}</span>` : ""}${s.story ? `<span>${esc(s.story)}</span>` : ""}</span></button>`;
+    const chg = ch ? `<span class="chip ${ch.change}">${ch.change === "added" ? "New" : "Changed"}</span>` : "";
+    const label = [`${s.kind === "view" ? "View slice" : "Slice"} ${spaced(s.name)}`, ch && (ch.change === "added" ? "new" : "changed"), status, nSpecs, s.story].filter(Boolean).join(", ");
+    html += `<button type="button" class="col-head${s.status === "Declined" ? " declined" : ""}" data-id="slice:${i}" tabindex="-1" aria-label="${esc(label)}" style="left:${x + 18}px;width:${COL_W - 36}px;height:${HEAD_H}px"><span class="sn">${esc(spaced(s.name))}</span><span class="meta">${kind}${chg}${st}${nSpecs ? `<span>${nSpecs}</span>` : ""}${s.story ? `<span>${esc(s.story)}</span>` : ""}</span></button>`;
   });
   notes.forEach(n => {
     const k = n.kind === "automation" ? `${GEAR}${KIND.automation}` : n.kind === "system" ? `${PLUG}${KIND.system}` : n.inferred ? "Command · inferred" : esc(kindName(n.kind));
@@ -296,7 +301,11 @@ export function mountBoard(root, M, opts = {}) {
   function sliceSummary(s) {
     const i = sliceOf(s);
     const head = `<h2><span class="kind slice">${s.kind === "view" ? "View slice" : "Slice"}</span>${esc(spaced(s.name))}</h2>`;
-    const meta = `<dt>Status</dt><dd>${esc(s.status ?? "—")}</dd>${s.description ? `<dt>${s.status === "Declined" ? "Why declined" : "Description"}</dt><dd>${esc(s.description)}</dd>` : ""}${s.story ? `<dt>Story</dt><dd>${esc(s.story)}</dd>` : ""}`;
+    const ch = changeOf.get(s.name);
+    const what = d => esc(d).replace(/`([^`]+)`/g, "<code>$1</code>");
+    const changes = !ch ? "" : ch.change === "added" ? `<dt>Changes</dt><dd>New in this version</dd>`
+      : `<dt>Changes</dt><dd><ul class="changes">${ch.details.map(d => `<li>${what(d)}</li>`).join("")}</ul></dd>`;
+    const meta = changes + `<dt>Status</dt><dd>${esc(s.status ?? "—")}</dd>${s.description ? `<dt>${s.status === "Declined" ? "Why declined" : "Description"}</dt><dd>${esc(s.description)}</dd>` : ""}${s.story ? `<dt>Story</dt><dd>${esc(s.story)}</dd>` : ""}`;
     if (s.kind === "view") return `<div class="panel">${head}<dl class="kv">${meta}<dt>Read model</dt><dd>${sel(`${i}:view`, spaced(s.view))}</dd>
         <dt>Read by</dt><dd>${s.readBy.map((r, k) => triggerText(r, `${i}:read:${k}`)).join("<br>") || "—"}</dd></dl><div><h3>Specs</h3>${specsHtml(s)}</div></div>`;
     return `<div class="panel">${head}<dl class="kv">${meta}

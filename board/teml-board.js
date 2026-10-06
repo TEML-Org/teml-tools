@@ -8,12 +8,16 @@
 // Attributes: src, select (slice to show first), theme ("light" | "dark"; default follows the OS),
 // hide-problems (for a page that lists problems itself).
 // Read-only: problems ([{ level, code, where, message, line, col }]).
+// el.base = text: an earlier version of the model. The board then marks the slices added or
+// changed since it, and the slice panel lists what changed; set it to null to stop comparing.
 // Export: toSVG() returns the board as SVG text; toPNG() resolves to a PNG Blob. The toolbar's
 // SVG and PNG buttons download them. Exports use the light colours whatever the theme.
-// Event: "teml-load", detail { model, problems }, after every load. When the YAML doesn't
+// Event: "teml-load", detail { model, problems, changes }, after every load; changes is the
+// diff() result from diff.mjs when a base is set, else null. When the YAML doesn't
 // parse, the last good board stays and only the problem list changes.
 import { parse } from "../teml-core.mjs";
 import { mountBoard, toSVG } from "./board.js";
+import { diff } from "../diff.mjs";
 import tokens from "./tokens.css";
 import css from "./board.css";
 import ui from "./toolbar.html";
@@ -28,7 +32,7 @@ const dedent = t => {
 
 class TemlBoard extends HTMLElement {
   static observedAttributes = ["src", "select"];
-  #shadow; #ctl = null; #model = null; #problems = []; #source = null; #started = false; #req = 0; #stale = false;
+  #shadow; #ctl = null; #model = null; #problems = []; #source = null; #started = false; #req = 0; #stale = false; #base = null; #changes = null;
 
   constructor() {
     super();
@@ -136,13 +140,21 @@ class TemlBoard extends HTMLElement {
 
   get problems() { return this.#problems; }
 
+  // A base that doesn't parse compares as an empty model, so every slice shows as new.
+  get base() { return this.#base; }
+  set base(text) {
+    this.#base = text == null ? null : parse(String(text)).model ?? { slices: [] };
+    if (this.#model) { this.#draw(this.#model); this.#emit(); }
+  }
+
   #draw(m) {
     const keep = this.#ctl;
     keep?.destroy();
     this.#model = m;
+    this.#changes = this.#base ? diff(this.#base, m) : null;
     const root = this.#shadow;
     root.querySelector(".scroller").setAttribute("aria-label", `${m.metadata?.name ?? "Event model"} board`);
-    this.#ctl = mountBoard(root, m, { select: keep?.selected() ?? this.getAttribute("select"), zoom: keep?.zoom(), reveal: !keep });
+    this.#ctl = mountBoard(root, m, { select: keep?.selected() ?? this.getAttribute("select"), zoom: keep?.zoom(), reveal: !keep, changes: this.#changes });
     this.#canExport();
   }
 
@@ -160,7 +172,7 @@ class TemlBoard extends HTMLElement {
       + `<span class="msg">${esc(p.message)}${p.where ? ` <span class="where">${esc(p.where)}</span>` : ""}</span></li>`).join("");
   }
 
-  #emit() { this.dispatchEvent(new CustomEvent("teml-load", { detail: { model: this.#model, problems: this.#problems } })); }
+  #emit() { this.dispatchEvent(new CustomEvent("teml-load", { detail: { model: this.#model, problems: this.#problems, changes: this.#changes } })); }
 }
 
 if (!customElements.get("teml-board")) customElements.define("teml-board", TemlBoard);

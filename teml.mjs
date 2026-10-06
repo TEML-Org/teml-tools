@@ -13,7 +13,7 @@ import { diff as diffModels, toMarkdown } from "./diff.mjs";
 const BUILD = typeof TEML_BUILD === "string" ? TEML_BUILD : "dev";
 const SPEC = "teml.org/v-alpha-003";
 const VIEWER = "https://tools.teml.org/";
-// Links carry the whole model. Two of them must fit in a GitHub comment (65,536 characters).
+// Links carry whole models. Two of them must fit in a GitHub comment (65,536 characters).
 const MAX_LINK = 30000;
 
 const USAGE = `Usage:
@@ -22,8 +22,9 @@ const USAGE = `Usage:
   teml render <file> [-o out.svg]  Write the board as SVG, to stdout without -o. Problems go
                                    to stderr; a document with errors still draws.
   teml diff <before> <after>       Describe the changes between two versions of a model as
-           [--title text]          Markdown, with viewer links to both boards. Use /dev/null
-                                   for a side that doesn't exist.
+           [--title text]          Markdown, with viewer links to both boards; the "after"
+                                   board marks what changed. Use /dev/null for a side that
+                                   doesn't exist.
   teml version                     Print the TEML version supported and the build.`;
 
 const read = file => {
@@ -60,7 +61,8 @@ function render(args) {
 }
 
 // A viewer link that opens the model, in the viewer's share-link form (#m=, raw deflate, base64url).
-const shareLink = text => `${VIEWER}#m=${zlib.deflateRawSync(text).toString("base64url")}`;
+const pack = text => zlib.deflateRawSync(text).toString("base64url");
+const shareLink = text => `${VIEWER}#m=${pack(text)}`;
 
 function diff(args) {
   const t = args.indexOf("--title"), title = t >= 0 ? args[t + 1] : null;
@@ -73,9 +75,11 @@ function diff(args) {
   });
   const notes = [before, after].filter(v => v.text.trim() && v.yaml)
     .map(v => `\`${v.f}\` could not be read as YAML (line ${v.yaml.line}: ${v.yaml.message}), so it is left out of the comparison.`);
-  const links = [["before", before], ["after", after]].map(([label, v]) => {
+  // The "after" link also carries the base (&b=), so the viewer marks what changed.
+  const links = [["before", before, null], ["after", after, before]].map(([label, v, base]) => {
     if (!v.text.trim()) return { label, why: "none" };
-    const url = shareLink(v.text);
+    const url = shareLink(v.text), compared = base?.text.trim() ? `${url}&b=${pack(base.text)}` : null;
+    if (compared && compared.length <= MAX_LINK) return { label, url: compared };
     return url.length > MAX_LINK ? { label, why: "too large to link" } : { label, url };
   });
   const result = diffModels(before.model, after.model);

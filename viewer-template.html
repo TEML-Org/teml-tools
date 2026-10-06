@@ -21,6 +21,9 @@ __CSS__
   .controls select:focus-visible, textarea:focus-visible { outline: 2px solid var(--focus); outline-offset: 1px; }
   #status { font-size: 13px; color: var(--muted); min-height: 1.3em; flex-basis: 100%; }
   #status:empty { display: none; }
+  #compare { font-size: 13px; flex-basis: 100%; margin: 0; padding: 6px 10px; border-left: 3px solid var(--changed); background: var(--label-bg); border-radius: 4px; }
+  #compare[hidden] { display: none; }
+  #compare .link { font: inherit; color: var(--ink); background: none; border: 0; padding: 0; text-decoration: underline; text-underline-offset: 2px; cursor: pointer; }
 
   .main { display: grid; grid-template-columns: minmax(300px, 38%) minmax(0, 1fr); min-height: 0; }
   .editor { display: grid; grid-template-rows: minmax(0, 1fr) auto; min-height: 0; border-right: 1px solid var(--line); background: var(--surface); }
@@ -68,6 +71,7 @@ __JS__
       <button type="button" class="btn" id="share">Copy share link</button>
     </div>
     <p id="status" role="status"></p>
+    <p id="compare" hidden><span id="compare-text"></span> <button type="button" class="link" id="stop-compare">Stop comparing</button></p>
   </header>
   <main class="main">
     <section class="editor" aria-label="TEML source">
@@ -92,7 +96,7 @@ const D = __DATA__;
 const $ = id => document.getElementById(id);
 const src = $("src"), gutter = $("gutter"), board = $("board"), list = $("problems"), summary = $("summary"), status = $("status"), examples = $("examples");
 const esc = s => String(s).replace(/[&<>"]/g, c => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;" })[c]);
-let marks = new Map(), modified = false, timer = 0;
+let marks = new Map(), modified = false, timer = 0, baseText = null;
 
 D.examples.forEach(e => examples.add(new Option(e.title, e.key)));
 const say = text => { status.textContent = text; };
@@ -131,7 +135,22 @@ board.addEventListener("teml-load", e => {
     + `<span class="code-id">${esc(p.code)}</span><span>${esc(p.message)}${p.where ? ` <span class="where">${esc(p.where)}</span>` : ""}</span></button></li>`).join("");
   list.onclick = ev => { const b = ev.target.closest("button"); const p = b && problems[+b.dataset.i]; if (p?.line) jump(p.line, p.col ?? 1); };
   if (model?.metadata?.name) $("docname").textContent = `${model.metadata.name} · ${model.apiVersion ?? "sketch"}`;
+  showChanges(e.detail.changes);
 });
+
+// ---- comparing with a base version (a link from teml diff carries it as &b=) ----
+function showChanges(changes) {
+  $("compare").hidden = !changes;
+  if (!changes) return;
+  const by = c => changes.slices.filter(s => s.change === c);
+  const added = by("added").length, changed = by("changed").length, removed = by("removed").map(s => s.name);
+  const parts = [added && `${added} new`, changed && `${changed} changed`, removed.length && `${removed.length} removed (${removed.join(", ")})`].filter(Boolean);
+  const other = changes.sections.length || changes.reordered ? "Other sections or the slice order changed too." : "";
+  const said = parts.length ? `${parts.join(", ")}.` : other ? "" : "no changes.";
+  $("compare-text").textContent = ["Compared with the base version:", said, other].filter(Boolean).join(" ");
+}
+function compareWith(text) { baseText = text; board.base = text; }
+$("stop-compare").addEventListener("click", () => compareWith(null));
 
 function jump(line, col) {
   const lines = src.value.split("\n");
@@ -143,7 +162,8 @@ function jump(line, col) {
   if (matchMedia("(max-width: 860px)").matches) src.scrollIntoView({ block: "nearest" });
 }
 
-function load(text, from) {
+function load(text, from, base = null) {
+  compareWith(base);
   src.value = text.replace(/\r\n?/g, "\n");
   src.scrollTop = 0;
   modified = false;
@@ -179,7 +199,7 @@ const pack = async text => toB64(new Uint8Array(await pipe(text, new Compression
 const unpack = async s => pipe(fromB64(s), new DecompressionStream("deflate-raw")).text();
 
 $("share").addEventListener("click", async () => {
-  const url = `${location.origin}${location.pathname}#m=${await pack(src.value)}`;
+  const url = `${location.origin}${location.pathname}#m=${await pack(src.value)}${baseText !== null ? `&b=${await pack(baseText)}` : ""}`;
   history.replaceState(null, "", url);
   modified = false;
   say("The share link is in the address bar. It holds the whole model, so later edits need a new link.");
@@ -188,9 +208,9 @@ $("share").addEventListener("click", async () => {
 });
 
 async function fromLocation() {
-  const m = location.hash.match(/^#m=(.*)$/);
+  const m = location.hash.match(/^#m=([\w-]*)(?:&b=([\w-]*))?$/);
   if (m) {
-    try { return load(await unpack(m[1]), "a shared link"); }
+    try { return load(await unpack(m[1]), "a shared link", m[2] === undefined ? null : await unpack(m[2])); }
     catch { say("That share link is damaged, so the hotel example is shown instead."); }
   }
   const url = new URLSearchParams(location.search).get("src");
