@@ -1,0 +1,42 @@
+# The "before" side of the diff tests: a small hotel model.
+apiVersion: teml.org/v-alpha-003
+metadata:
+  name: DiffHotel
+
+screens:
+  - RoomSearch:
+  - FrontDesk:
+
+aggs:
+  - Booking: { bookingId: g, roomNumber: s }
+
+views:
+  - Rooms: { roomNumber: s, free: bool }
+
+slices:
+  - BookRoom:
+      agg: Booking
+      trigger: { screen: RoomSearch }
+      events:
+        - RoomBooked: { bookingId: g, roomNumber: s }
+      views:
+        - Rooms: [free]
+      status: InDev
+
+  - BrowseRooms:
+      view: Rooms
+      readBy:
+        - screen: RoomSearch
+      status: Completed
+
+  - CancelByPhone:
+      agg: Booking
+      trigger: { screen: FrontDesk }
+      events:
+        - BookingCancelled: { bookingId: g }
+      status: Planned
+
+  - ArchiveBooking:
+      agg: Booking
+      events:
+        - BookingArchived: { bookingId: g }
