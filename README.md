@@ -73,18 +73,21 @@ node teml.mjs version                            # the build's commit and the TE
 
 `diff` compares two versions of a model, such as a PR's base and head (`git show origin/main:model.teml.yaml > old.teml.yaml`). Slices are matched by name: it lists those added and removed, and for each changed one the status, trigger, aggregate, command, events, view updates, readers and specs that changed, with the reason when a slice is declined. For a command, an event, a view update, a type, an aggregate or a view, it names the props added (with their types), removed, or given a new type. It also lists elements added, removed or changed in the other sections, and whether the slices' order changed. Use `/dev/null` for a side that doesn't exist. Each version gets a link that opens its board in the viewer at tools.teml.org, carrying the whole model in the link. The "after" link carries the base version too, so the viewer marks what changed. A link that would pass 30,000 characters drops the base, or, if still too long, is left out. The hotel example's plain link is about 3,800.
 
+A model split across files (spec §3.2) is given by its root file: each command reads the parts its `include` lists from beside it, and names the part a problem is in (`parts/booking.teml.yaml:12: error E3 …`). A part given on its own is read as a sketch. `diff` links a model with parts as one merged document, without comments, since a link carries one file.
+
 The served file is always the latest build of `main`. In this repo, `node teml.mjs` runs the same command from source.
 
 ## teml-core
 
 ```js
 import { parse } from "./teml-core.mjs";
-const { data, model, problems, lineAt } = parse(text);
+const { data, model, problems, lineAt, include } = parse(text, { parts });
 ```
 
-- `problems`: `{ level, code, where, message, line, col }`. `level` is `"error"` or `"warning"`; `code` is a rule from spec §14 (`E1`–`E7`, `W1`–`W4`) or `YAML` for a syntax error; `where` is a path such as `slices.BookRoom.agg`.
+- `problems`: `{ level, code, where, message, line, col, file }`. `level` is `"error"` or `"warning"`; `code` is a rule from spec §14 (`E1`–`E8`, `W1`–`W5`) or `YAML` for a syntax error; `where` is a path such as `slices.BookRoom.agg`; `file` is set only for a problem in a part.
 - `model`: `null` only when the YAML doesn't parse. A document with errors still gets a model, built from whatever is usable, so a board can draw as far as it can.
-- `data`: the parsed YAML. `lineAt(path)` gives the line and column of a path into it, such as `["slices", 2, "BookRoom", "agg"]`.
+- `data`: the parsed YAML, merged with its parts. `lineAt(path)` gives the line and column of a path into it, such as `["slices", 2, "BookRoom", "agg"]`, and the `file` when the path is in a part.
+- **Parts** (spec §3.2): teml-core reads no files, so a model split across files takes two calls. The first `parse(text)` returns `include`, the part paths its root lists that are allowed. Read those, then call `parse(text, { parts })` with `parts` mapping each path to its text. A path missing from `parts` is reported as unreadable (E8).
 
 ### The model
 

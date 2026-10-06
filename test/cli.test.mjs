@@ -4,6 +4,7 @@ import { test } from "node:test";
 import assert from "node:assert/strict";
 import fs from "fs";
 import os from "os";
+import zlib from "zlib";
 import { spawnSync } from "child_process";
 import { parse } from "../teml-core.mjs";
 import { toSVG } from "../board/board.js";
@@ -61,4 +62,35 @@ test("bad usage exits 2 with a message", () => {
 
 test("version names the TEML version", () => {
   assert.match(teml("version").stdout, /^teml \S+, for teml\.org\/v-alpha-003\n$/);
+});
+
+// ---- parts (spec §3.2) ----
+const split = here("../spec/Examples/hotel-split/hotel.teml.yaml");
+
+test("check and render read a model's parts from beside its root", () => {
+  assert.match(teml("check", split).stdout, /hotel-split\/hotel\.teml\.yaml \(compliant\): 0 errors, 0 warnings/);
+  assert.equal(teml("render", split).stdout, teml("render", hotel).stdout);
+});
+
+test("check names the part a problem is in, and a part it can't read", () => {
+  const dir = fs.mkdtempSync(os.tmpdir() + "/teml-");
+  fs.cpSync(here("../spec/Examples/hotel-split/"), dir, { recursive: true });
+  const hk = dir + "/housekeeping.teml.yaml";
+  fs.writeFileSync(hk, fs.readFileSync(hk, "utf8").replace("agg: RoomAgg", "agg: Nope"));
+  let r = teml("check", dir + "/hotel.teml.yaml");
+  assert.equal(r.status, 1);
+  assert.match(r.stdout, new RegExp(`^${hk}:\\d+: error E3 slices\\.MarkRoomCleaned\\.agg: no aggs entry named Nope$`, "m"));
+  fs.rmSync(hk);
+  r = teml("check", dir + "/hotel.teml.yaml");
+  assert.match(r.stdout, /hotel\.teml\.yaml:\d+: error E8 include\[2\]: housekeeping\.teml\.yaml cannot be read/);
+});
+
+test("diff of a model with parts links one merged document", () => {
+  const r = teml("diff", hotel, split);
+  assert.equal(r.status, 0);
+  assert.match(r.stdout, /No changes|no changes/i);
+  const m = r.stdout.match(/#m=([A-Za-z0-9_-]+)&b=/);
+  const text = zlib.inflateRawSync(Buffer.from(m[1], "base64url")).toString();
+  assert.ok(!text.includes("include:"));
+  assert.deepEqual(parse(text).model, parse(fs.readFileSync(hotel, "utf8")).model);
 });

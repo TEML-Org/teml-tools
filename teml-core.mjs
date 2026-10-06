@@ -2,13 +2,17 @@
 // spec §14, and returns the normalized model that boards and other tools draw from.
 // No file or DOM access, so the same code runs in Node and in the browser.
 //
-//   parse(text) -> { data, model, problems, lineAt }
+//   parse(text, { parts }) -> { data, model, problems, lineAt, include }
 //
-// data:     the parsed YAML, or null when the YAML itself doesn't parse.
+// parts:    { path: text } for the files the root's include lists (spec §3.2). A listed
+//           path that isn't in parts is reported as unreadable (E8).
+// data:     the parsed YAML merged with its parts, or null when the YAML itself doesn't parse.
 // model:    the normalized model (see README), or null when there is no usable document.
-// problems: [{ level: "error" | "warning", code, where, message, line, col }].
+// problems: [{ level: "error" | "warning", code, where, message, line, col, file? }].
 //           A sketch (no apiVersion) gets warnings where a compliant document gets errors.
-// lineAt:   (path) -> { line, col } for a path into data, such as ["slices", 2, "BookRoom", "agg"].
+//           file is the part's path, for a problem in a part.
+// lineAt:   (path) -> { line, col, file? } for a path into data, such as ["slices", 2, "BookRoom", "agg"].
+// include:  the part paths to load: parse once, read these files, then parse again with parts.
 import { parseDocument, LineCounter } from "yaml";
 
 export const VERSIONS = ["teml.org/v-alpha-003"];
@@ -26,31 +30,74 @@ const propKeys = n => (isMap(n) ? Object.keys(n) : null);
 const show = path => path.map((s, k) => (typeof s === "number" ? `[${s}]` : (k ? "." : "") + (isMap(s) ? s.name : s))).join("");
 const yamlPath = path => path.flatMap((s, k) => (isMap(s) ? (s.bare || k === path.length - 1 ? [s.i] : [s.i, s.name]) : [s]));
 
-export function parse(text) {
+// One file's YAML, with a lineAt for raw YAML paths into it, and its first YAML error, if any.
+function load(text, file) {
   const lc = new LineCounter();
   const doc = parseDocument(text, { lineCounter: lc });
-  const lineAt = path => {
-    const p = yamlPath(path);
+  const at = p => {
     for (let n = p.length; n > 0; n--) {
       const node = doc.getIn(p.slice(0, n), true);
-      if (node?.range) return lc.linePos(node.range[0]);
+      if (node?.range) return { ...lc.linePos(node.range[0]), ...(file && { file }) };
     }
-    return doc.contents?.range ? lc.linePos(doc.contents.range[0]) : { line: 1, col: 1 };
+    return { ...(doc.contents?.range ? lc.linePos(doc.contents.range[0]) : { line: 1, col: 1 }), ...(file && { file }) };
+  };
+  // Only the first: the YAML errors after it usually follow from it, often one per line.
+  const e = doc.errors[0];
+  const yamlError = e && { level: "error", code: "YAML", where: "", message: e.message.split("\n")[0].replace(/ at line \d+, column \d+:$/, ""), ...(e.linePos?.[0] ?? { line: 1, col: 1 }), ...(file && { file }) };
+  return { doc, at, yamlError };
+}
+
+// A part path is relative to the root's folder, with / between folders, and stays inside it (§3.2).
+const partPathOk = p => typeof p === "string" && p !== "" && !p.startsWith("/") && !/[:\\]/.test(p) && !p.split("/").includes("..");
+
+export function parse(text, { parts = {} } = {}) {
+  const root = load(text, null);
+  // Where each merged list item came from: its file and its index there.
+  const origin = Object.fromEntries(LISTS.map(k => [k, []]));
+  const lineAt = path => {
+    const p = yamlPath(path), o = LISTS.includes(p[0]) && typeof p[1] === "number" && origin[p[0]][p[1]];
+    return o ? o.src.at([p[0], o.i, ...p.slice(2)]) : root.at(p);
   };
   const problems = [];
-  if (doc.errors.length) {
-    // Only the first: the YAML errors after it usually follow from it, often one per line.
-    for (const e of doc.errors.slice(0, 1))
-      problems.push({ level: "error", code: "YAML", where: "", message: e.message.split("\n")[0].replace(/ at line \d+, column \d+:$/, ""), ...(e.linePos?.[0] ?? { line: 1, col: 1 }) });
-    return { data: null, model: null, problems, lineAt };
-  }
-  const data = doc.toJS() ?? {};
+  if (root.yamlError) return { data: null, model: null, problems: [root.yamlError], lineAt, include: [] };
+  const data = root.doc.toJS() ?? {};
   if (!isMap(data)) {
     problems.push({ level: "error", code: "E1", where: "", message: "a TEML document is a mapping of sections", ...lineAt([]) });
-    return { data, model: null, problems, lineAt };
+    return { data, model: null, problems, lineAt, include: [] };
   }
-  check(data, (level, code, path, message) => problems.push({ level, code, where: show(path), message, ...lineAt(path) }));
-  return { data, model: toModel(data), problems, lineAt };
+  const report = (level, code, path, message) => problems.push({ level, code, where: show(path), message, ...lineAt(path) });
+  for (const k of LISTS) if (Array.isArray(data[k])) data[k].forEach((_, i) => origin[k].push({ src: root, i }));
+  const include = merge(data, parts, origin, report, problems);
+  check(data, report);
+  return { data, model: toModel(data), problems, lineAt, include };
+}
+
+// Appends each part's sections to data, in include order (§3.2), and returns the paths to load.
+function merge(data, parts, origin, report, problems) {
+  if (data.include === undefined) return [];
+  const level = data.apiVersion !== undefined ? "error" : "warning";
+  if (!Array.isArray(data.include)) return report(level, "E8", ["include"], "must be a list of paths"), [];
+  const include = [];
+  data.include.forEach((p, j) => {
+    if (!partPathOk(p)) return report(level, "E8", ["include", j], "must be a relative path inside this file's folder, not absolute, a URL or with ..");
+    if (include.includes(p)) return report(level, "E8", ["include", j], `${p} is listed more than once`);
+    include.push(p);
+    if (typeof parts[p] !== "string") return report(level, "E8", ["include", j], `${p} cannot be read`);
+    const src = load(parts[p], p);
+    if (src.yamlError) return problems.push(src.yamlError);
+    const part = src.doc.toJS() ?? {};
+    if (!isMap(part)) return problems.push({ level, code: "E8", where: "", message: "a part is a mapping of sections", ...src.at([]) });
+    for (const k of ["apiVersion", "metadata", "include"])
+      if (k in part) problems.push({ level, code: "E8", where: k, message: "only the root file can have this", ...src.at([k]) });
+    for (const k of LISTS) {
+      if (part[k] === undefined) continue;
+      if (!Array.isArray(part[k])) { problems.push({ level, code: "E5", where: k, message: "must be a list", ...src.at([k]) }); continue; }
+      if (data[k] !== undefined && !Array.isArray(data[k])) continue;
+      data[k] = [...(data[k] ?? []), ...part[k]];
+      part[k].forEach((_, i) => origin[k].push({ src, i }));
+    }
+  });
+  return include;
 }
 
 // ---- semantic checks (spec §14) ----
@@ -119,7 +166,7 @@ function check(js, report) {
       for (const k of CHANGE_KEYS) if (k in s) E("E5", [...w, k], "view slices cannot have this key");
       const vn = resolve(s.view, "views", [...w, "view"]);
       if (vn) viewRead.add(vn);
-      kinds.set(sname, { kind: "view", view: vn });
+      kinds.set(sname, { kind: "view", view: vn ?? s.view });
       listAt(s.readBy, [...w, "readBy"]).forEach((r, i) => {
         const where = [...w, "readBy", i];
         if (!isMap(r) || Object.keys(r).length !== 1) return E("E5", where, "expected one of screen: or automation:");
