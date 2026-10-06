@@ -147,7 +147,7 @@ A framework-free web component. One script, with the YAML parser bundled in, is 
 - **Problems:** errors and warnings are listed under the editor with their line numbers, and the line numbers in the margin turn red or bold where they are. Click a problem to jump to its line. When the YAML stops parsing, the board keeps the last version that parsed.
 - **Opening a model:** pick a built-in example (the hotel and the feature examples from the pinned spec), open a file, drag one onto the page, or link to one with `?src=<url>`. A `src` URL on another site works only if that site allows other sites to read it (CORS).
 - **Sharing:** "Copy share link" puts the whole model, compressed, in the URL hash (`#m=…`), so it never reaches a server. Later edits need a new link.
-- **Comparing:** a link with a base version too (`#m=…&b=…`, as `teml diff` writes for the "after" board) marks the slices added and changed since the base, and a banner gives the totals and names the slices removed. Edits are compared as you type. "Stop comparing" drops the base; opening another model does too. A share link copied while comparing keeps the base.
+- **Comparing:** "Compare with file…" picks an earlier version of the model, such as the application as it is today, while the editor holds the new one, such as what a customer asks for. A link with a base version too (`#m=…&b=…`, as `teml diff` writes for the "after" board) does the same. The board marks the slices added and changed since the base, and a banner gives the totals and names the slices removed. Edits are compared as you type. "Stop comparing" drops the base; opening another model does too. A share link copied while comparing keeps the base.
 - **Phones:** the editor and the board stack.
 
 ## Board layout

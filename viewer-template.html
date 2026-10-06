@@ -68,6 +68,8 @@ __JS__
       <select id="examples"><option value="">Examples…</option></select>
       <button type="button" class="btn" id="open">Open file…</button>
       <input type="file" id="file" accept=".yaml,.yml,.teml,text/yaml,text/plain" hidden>
+      <button type="button" class="btn" id="compare-file" title="Mark what changed since an earlier version of this model">Compare with file…</button>
+      <input type="file" id="base-file" accept=".yaml,.yml,.teml,text/yaml,text/plain" hidden>
       <button type="button" class="btn" id="share">Copy share link</button>
     </div>
     <p id="status" role="status"></p>
@@ -96,7 +98,7 @@ const D = __DATA__;
 const $ = id => document.getElementById(id);
 const src = $("src"), gutter = $("gutter"), board = $("board"), list = $("problems"), summary = $("summary"), status = $("status"), examples = $("examples");
 const esc = s => String(s).replace(/[&<>"]/g, c => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;" })[c]);
-let marks = new Map(), modified = false, timer = 0, baseText = null;
+let marks = new Map(), modified = false, timer = 0, baseText = null, baseName = "";
 
 D.examples.forEach(e => examples.add(new Option(e.title, e.key)));
 const say = text => { status.textContent = text; };
@@ -147,9 +149,18 @@ function showChanges(changes) {
   const parts = [added && `${added} new`, changed && `${changed} changed`, removed.length && `${removed.length} removed (${removed.join(", ")})`].filter(Boolean);
   const other = changes.sections.length || changes.reordered ? "Other sections or the slice order changed too." : "";
   const said = parts.length ? `${parts.join(", ")}.` : other ? "" : "no changes.";
-  $("compare-text").textContent = ["Compared with the base version:", said, other].filter(Boolean).join(" ");
+  $("compare-text").textContent = [`Compared with ${baseName}:`, said, other].filter(Boolean).join(" ");
 }
-function compareWith(text) { baseText = text; board.base = text; }
+function compareWith(text, name = "the base version") { baseText = text; baseName = name; board.base = text; }
+// The editor holds the new version; the chosen file is the earlier one it is compared with.
+$("compare-file").addEventListener("click", () => $("base-file").click());
+$("base-file").addEventListener("change", async e => {
+  const f = e.target.files[0];
+  e.target.value = "";
+  if (!f) return;
+  try { compareWith(await f.text(), f.name); say(`Comparing with ${f.name}: the board marks what the editor's version adds or changes.`); }
+  catch { say(`Couldn't read ${f.name}.`); }
+});
 $("stop-compare").addEventListener("click", () => compareWith(null));
 
 function jump(line, col) {
