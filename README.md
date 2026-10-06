@@ -22,7 +22,8 @@ Clone with `git clone --recurse-submodules`, or run `git submodule update --init
 | File | What it does |
 |---|---|
 | `teml-core.mjs` | Parses a TEML document, checks the semantic rules in spec §14 (references, types, change and view slices, view updates, triggers, and specs), and returns the normalized model below. Every problem has a line number. No file or DOM access, so it also runs in a browser. |
-| `teml.mjs` | The teml command: `teml check` reports problems (errors for compliant documents, warnings for sketches), `teml render` writes a board as SVG. See [The teml command](#the-teml-command). |
+| `teml.mjs` | The teml command: `teml check` reports problems (errors for compliant documents, warnings for sketches), `teml render` writes a board as SVG, `teml diff` describes the changes between two versions. See [The teml command](#the-teml-command). |
+| `diff.mjs` | Compares two models and writes the changes as Markdown: slices added, removed or changed, and changes in the other sections. No file or DOM access. `test/diff/` holds a before/after pair and the Markdown it produces. |
 | `build-cli.mjs` | Bundles `teml.mjs` and its dependencies into one file, `out/teml.mjs`, that runs on Node 18 or later with nothing installed. |
 | `validate.mjs` | Checks documents against a JSON Schema, such as [`schema/teml-alpha-003.schema.json`](spec/schema/teml-alpha-003.schema.json), with line numbers. This covers structure only. |
 | `board-data.mjs` | Reads a TEML file for a page: its source, its name, and the facts line for the page header. |
@@ -64,10 +65,13 @@ To draw another model, run `node build-board.mjs path/to/model.teml.yaml out/mod
 curl -fsSLO https://tools.teml.org/teml.mjs
 node teml.mjs check model.teml.yaml              # problems as file:line, exits 1 on any error
 node teml.mjs render model.teml.yaml -o board.svg  # the board, as the SVG export button draws it
+node teml.mjs diff old.teml.yaml model.teml.yaml  # the changes as Markdown, with board links
 node teml.mjs version                            # the build's commit and the TEML version
 ```
 
 `check` prints one line per problem, `model.teml.yaml:18: error E3 slices.AddRoom.agg: no aggs entry named Nope`, then a count per file. Sketch warnings don't fail it. `render` writes to stdout without `-o`, prints problems to stderr, and still draws a document with errors; only YAML it can't read stops it. Bad usage exits 2.
+
+`diff` compares two versions of a model, such as a PR's base and head (`git show origin/main:model.teml.yaml > old.teml.yaml`). Slices are matched by name: it lists those added and removed, and for each changed one the status, trigger, aggregate, command, events, view updates, readers and specs that changed, with the reason when a slice is declined. It also lists elements added, removed or changed in the other sections, and whether the slices' order changed. Use `/dev/null` for a side that doesn't exist. Each version gets a link that opens its board in the viewer at tools.teml.org, carrying the whole model in the link; a model whose link would pass 30,000 characters gets no link. The hotel example's is about 3,800.
 
 The served file is always the latest build of `main`. In this repo, `node teml.mjs` runs the same command from source.
 

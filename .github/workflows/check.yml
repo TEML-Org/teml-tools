@@ -55,7 +55,7 @@ jobs:
           node teml.mjs render hotel.teml.yaml -o hotel.svg
           head -c 100 hotel.svg
       - name: Command tests against the bundle on Node 18
-        run: TEML_CLI=out/teml.mjs node --test test/cli.test.mjs
+        run: TEML_CLI=out/teml.mjs node --test test/cli.test.mjs test/diff.test.mjs
 
   # Builds the tools.teml.org image without pushing it, so a broken Dockerfile can't be merged.
   image:

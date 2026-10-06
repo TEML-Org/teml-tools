@@ -4,18 +4,26 @@
 // so CI can use it without npm or access to this repo:
 //   curl -fsSLO https://tools.teml.org/teml.mjs && node teml.mjs check model.teml.yaml
 import fs from "fs";
+import zlib from "zlib";
 import { parse } from "./teml-core.mjs";
 import { toSVG } from "./board/board.js";
+import { diff as diffModels, toMarkdown } from "./diff.mjs";
 
 // Set by the bundler to the commit it was built from.
 const BUILD = typeof TEML_BUILD === "string" ? TEML_BUILD : "dev";
 const SPEC = "teml.org/v-alpha-003";
+const VIEWER = "https://tools.teml.org/";
+// Links carry the whole model. Two of them must fit in a GitHub comment (65,536 characters).
+const MAX_LINK = 30000;
 
 const USAGE = `Usage:
   teml check <file>...             Report problems with line numbers. Errors for compliant
                                    documents, warnings for sketches. Exits 1 on any error.
   teml render <file> [-o out.svg]  Write the board as SVG, to stdout without -o. Problems go
                                    to stderr; a document with errors still draws.
+  teml diff <before> <after>       Describe the changes between two versions of a model as
+           [--title text]          Markdown, with viewer links to both boards. Use /dev/null
+                                   for a side that doesn't exist.
   teml version                     Print the TEML version supported and the build.`;
 
 const read = file => {
@@ -51,9 +59,33 @@ function render(args) {
   if (out) fs.writeFileSync(out, svg); else process.stdout.write(svg + "\n");
 }
 
+// A viewer link that opens the model, in the viewer's share-link form (#m=, raw deflate, base64url).
+const shareLink = text => `${VIEWER}#m=${zlib.deflateRawSync(text).toString("base64url")}`;
+
+function diff(args) {
+  const t = args.indexOf("--title"), title = t >= 0 ? args[t + 1] : null;
+  if (t >= 0 && !title) fail("--title needs text");
+  const files = t >= 0 ? args.filter((a, i) => i !== t && i !== t + 1) : args;
+  if (files.length !== 2) fail("diff needs two files, before and after\n\n" + USAGE);
+  const [before, after] = files.map(f => {
+    const text = read(f), { model, problems } = parse(text);
+    return { f, text, model, yaml: model ? null : problems[0] };
+  });
+  const notes = [before, after].filter(v => v.text.trim() && v.yaml)
+    .map(v => `\`${v.f}\` could not be read as YAML (line ${v.yaml.line}: ${v.yaml.message}), so it is left out of the comparison.`);
+  const links = [["before", before], ["after", after]].map(([label, v]) => {
+    if (!v.text.trim()) return { label, why: "none" };
+    const url = shareLink(v.text);
+    return url.length > MAX_LINK ? { label, why: "too large to link" } : { label, url };
+  });
+  const result = diffModels(before.model, after.model);
+  process.stdout.write(toMarkdown(result, { title: title ?? `TEML changes in ${after.text.trim() ? after.f : before.f}`, links, notes }));
+}
+
 const [cmd, ...args] = process.argv.slice(2);
 if (cmd === "check") check(args);
 else if (cmd === "render") render(args);
+else if (cmd === "diff") diff(args);
 else if (cmd === "version" || cmd === "--version") console.log(`teml ${BUILD}, for ${SPEC}`);
 else if (!cmd || cmd === "help" || cmd === "--help" || cmd === "-h") console.log(USAGE);
 else fail(`unknown command "${cmd}"\n\n${USAGE}`);
