@@ -6,7 +6,7 @@ These tools started in `tools/prototype` of [TEML-Org/Teml-spec](https://github.
 
 ## tools.teml.org
 
-`npm run site` builds the public site into `out/site/`: the viewer at `/` and `teml-board.js` for other pages to embed. It runs on the Ezley AKS cluster: every push to `main` builds a container (`Dockerfile`, nginx) and deploys it with Helm (`.github/workflows/deploy.yml`, `deploy/helm/teml-tools`). One-time setup and checks are in [`deploy/DEPLOYMENT.md`](deploy/DEPLOYMENT.md). teml.org/demos is still built here and copied into the teml.org site by its sync script.
+`npm run site` builds the public site into `out/site/`: the viewer at `/`, `teml-board.js` for other pages to embed, and `teml.mjs`, the teml command. It runs on the Ezley AKS cluster: every push to `main` builds a container (`Dockerfile`, nginx) and deploys it with Helm (`.github/workflows/deploy.yml`, `deploy/helm/teml-tools`). One-time setup and checks are in [`deploy/DEPLOYMENT.md`](deploy/DEPLOYMENT.md). teml.org/demos is still built here and copied into the teml.org site by its sync script.
 
 ## The spec
 
@@ -22,7 +22,8 @@ Clone with `git clone --recurse-submodules`, or run `git submodule update --init
 | File | What it does |
 |---|---|
 | `teml-core.mjs` | Parses a TEML document, checks the semantic rules in spec §14 (references, types, change and view slices, view updates, triggers, and specs), and returns the normalized model below. Every problem has a line number. No file or DOM access, so it also runs in a browser. |
-| `check.mjs` | Command-line wrapper around `teml-core.mjs`. Reports errors for compliant documents and warnings for sketches. |
+| `teml.mjs` | The teml command: `teml check` reports problems (errors for compliant documents, warnings for sketches), `teml render` writes a board as SVG. See [The teml command](#the-teml-command). |
+| `build-cli.mjs` | Bundles `teml.mjs` and its dependencies into one file, `out/teml.mjs`, that runs on Node 18 or later with nothing installed. |
 | `validate.mjs` | Checks documents against a JSON Schema, such as [`schema/teml-alpha-003.schema.json`](spec/schema/teml-alpha-003.schema.json), with line numbers. This covers structure only. |
 | `board-data.mjs` | Reads a TEML file for a page: its source, its name, and the facts line for the page header. |
 | `test/` | Tests for `teml-core.mjs` and the board layout. Each broken file in `test/fixtures/` lists the errors it must produce in `# expect:` comments. |
@@ -47,12 +48,28 @@ npm run build      # writes out/teml-board.js, the <teml-board> script
 npm run board      # writes out/hotel-board.html; open it in a browser
 npm run demos      # writes out/demos.html, one tab per feature
 npm run viewer     # writes out/viewer/index.html, the viewer
+npm run cli        # writes out/teml.mjs, the bundled teml command
 npm run site       # writes out/site/, tools.teml.org
 ```
 
 `validate` and `check` exit non-zero when a file has errors (sketch warnings don't count). CI runs them, the tests and the build on every PR (`.github/workflows/check.yml`).
 
 To draw another model, run `node build-board.mjs path/to/model.teml.yaml out/model.html [SliceToSelect]`.
+
+## The teml command
+
+`teml.mjs` checks documents and draws boards from the command line. tools.teml.org serves it bundled, so CI anywhere can run it with only Node 18 or later:
+
+```sh
+curl -fsSLO https://tools.teml.org/teml.mjs
+node teml.mjs check model.teml.yaml              # problems as file:line, exits 1 on any error
+node teml.mjs render model.teml.yaml -o board.svg  # the board, as the SVG export button draws it
+node teml.mjs version                            # the build's commit and the TEML version
+```
+
+`check` prints one line per problem, `model.teml.yaml:18: error E3 slices.AddRoom.agg: no aggs entry named Nope`, then a count per file. Sketch warnings don't fail it. `render` writes to stdout without `-o`, prints problems to stderr, and still draws a document with errors; only YAML it can't read stops it. Bad usage exits 2.
+
+The served file is always the latest build of `main`. In this repo, `node teml.mjs` runs the same command from source.
 
 ## teml-core
 
