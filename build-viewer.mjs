@@ -3,15 +3,23 @@
 import fs from "fs";
 import path from "path";
 import { page } from "./page.mjs";
+import { parse } from "./teml-core.mjs";
 const ex = f => new URL("./spec/Examples/" + f, import.meta.url).pathname;
 const EXAMPLES = [
   ["hotel", "Hotel (full model)", "hotel.teml.yaml"],
+  ["hotel-split", "Hotel (split across files)", "hotel-split/hotel.teml.yaml"],
   ["actors", "Actors and screens", "features/actors-and-screens.teml.yaml"],
   ["views", "View slices", "features/view-slices.teml.yaml"],
   ["systems", "External system", "features/external-system.teml.yaml"],
   ["user", "User (compliant)", "user-compliant.teml.yaml"],
   ["sketch", "User (sketch)", "user-sketch.teml.yaml"],
 ].map(([key, title, file]) => ({ key, title, file, source: fs.readFileSync(ex(file), "utf8") }));
+// A model split across files (spec §3.2) carries its parts.
+for (const e of EXAMPLES) {
+  const dir = path.dirname(ex(e.file));
+  const include = parse(e.source).include;
+  if (include.length) e.parts = Object.fromEntries(include.map(p => [p, fs.readFileSync(path.join(dir, p), "utf8")]));
+}
 const out = process.argv[2] ?? "out/viewer/index.html";
 fs.mkdirSync(path.dirname(out), { recursive: true });
 fs.writeFileSync(out, page("viewer-template.html", { DATA: { examples: EXAMPLES } }));

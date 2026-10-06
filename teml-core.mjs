@@ -13,7 +13,9 @@
 //           file is the part's path, for a problem in a part.
 // lineAt:   (path) -> { line, col, file? } for a path into data, such as ["slices", 2, "BookRoom", "agg"].
 // include:  the part paths to load: parse once, read these files, then parse again with parts.
-import { parseDocument, LineCounter } from "yaml";
+//
+//   mergedText(data) -> one TEML document for a model with parts, for links that carry one file.
+import { parseDocument, LineCounter, stringify } from "yaml";
 
 export const VERSIONS = ["teml.org/v-alpha-003"];
 const PRIM = new Set(["g", "s", "int", "dec", "bool", "date", "dt", "any"]);
@@ -264,6 +266,12 @@ function check(js, report) {
   for (const x of kinds.values())
     if (x.kind === "automation" && !automationReads.has(x.issuer))
       warn("W4", ["automations", reg.automations.get(x.issuer)?.seg ?? x.issuer], `issues ${x.command} but reads no view`);
+}
+
+// A model's merged data (parse's data) as one document, without include and without comments.
+export function mergedText(data) {
+  const { include, ...rest } = data;
+  return stringify(rest);
 }
 
 // ---- normalized model ----
