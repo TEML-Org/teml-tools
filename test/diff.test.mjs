@@ -6,7 +6,7 @@ import fs from "fs";
 import zlib from "zlib";
 import { spawnSync } from "child_process";
 import { parse } from "../teml-core.mjs";
-import { diff, toMarkdown } from "../diff.mjs";
+import { diff, toMarkdown, propChanges } from "../diff.mjs";
 
 const here = f => new URL(f, import.meta.url).pathname;
 const read = f => fs.readFileSync(here(f), "utf8");
@@ -24,11 +24,13 @@ test("each kind of change is found", () => {
   const by = n => r.slices.find(s => s.name === n);
   assert.equal(by("CheckIn").change, "added");
   assert.equal(by("ArchiveBooking").change, "removed");
-  assert.deepEqual(by("BookRoom").details, ["status: InDev → Completed", "trigger: screen RoomSearch → screen Kiosk", "events added: `RoomHeld`"]);
+  assert.deepEqual(by("BookRoom").details, ["status: InDev → Completed", "trigger: screen RoomSearch → screen Kiosk", "events added: `RoomHeld`",
+    "event `RoomBooked`: props added `nights` (int); changed type `roomNumber` s → int", "view update `Rooms`: properties added `floor`"]);
   assert.deepEqual(by("CancelByPhone").details, ["status: Planned → Declined", "why declined: Guests cancel online."]);
   assert.deepEqual(by("BrowseRooms").details, ["read by added: screen Kiosk"]);
   assert.equal(r.reordered, true);
   assert.deepEqual(r.sections.map(c => c.section), ["screens", "views"]);
+  assert.deepEqual(r.sections.find(c => c.section === "views").details, ["`Rooms`: props added `floor` (int)"]);
 });
 
 test("the same model has no changes, and a renamed slice is one removed and one added", () => {
@@ -80,4 +82,15 @@ test("teml diff needs two files", () => {
     const r = teml(...args);
     assert.equal(r.status, 2, args.join(" "));
   }
+});
+
+test("prop changes name what was added, removed and retyped", () => {
+  assert.equal(propChanges({ id: "g", note: "s", age: "s" }, { id: "g", age: "int", lateFee: "dec" }),
+    "props added `lateFee` (dec); removed `note`; changed type `age` s → int");
+  assert.equal(propChanges(null, { id: "g" }), "props added `id` (g)");
+  assert.equal(propChanges({ a: "s", b: "s" }, { b: "s", a: "s" }), "props reordered");
+  // Sketch props are lists of names, and view updates list the properties they touch.
+  assert.equal(propChanges(["id", "name"], { id: "g", name: "s" }), "props changed type `id` untyped → g, `name` untyped → s");
+  assert.equal(propChanges(["free"], ["free", "floor"], "properties"), "properties added `floor`");
+  assert.equal(propChanges("id name", { id: "g" }), "props changed");
 });

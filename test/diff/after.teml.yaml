@@ -1,6 +1,7 @@
 # The "after" side of the diff tests. Against before.teml.yaml: BookRoom is completed, gains an
-# event and changes trigger; CancelByPhone is declined; ArchiveBooking is removed; CheckIn is
-# added; BrowseRooms gains a reader and moves after CheckIn; a screen and a view prop change.
+# event, changes trigger, and changes RoomBooked's props and the view properties it updates;
+# CancelByPhone is declined; ArchiveBooking is removed; CheckIn is added; BrowseRooms gains a
+# reader and moves after CheckIn; a screen and a view prop change.
 apiVersion: teml.org/v-alpha-003
 metadata:
   name: DiffHotel
@@ -21,10 +22,10 @@ slices:
       agg: Booking
       trigger: { screen: Kiosk }
       events:
-        - RoomBooked: { bookingId: g, roomNumber: s }
+        - RoomBooked: { bookingId: g, roomNumber: int, nights: int }
         - RoomHeld: { roomNumber: s }
       views:
-        - Rooms: [free]
+        - Rooms: [free, floor]
       status: Completed
 
   - CancelByPhone:

@@ -3,7 +3,8 @@
 // sections. Slices are matched by name, so a renamed slice shows as one removed and one added.
 // No file or DOM access, so it also runs in a browser.
 //
-// diff(before, after) -> { slices: [{ name, change, status, details }], sections: [...], reordered }
+// diff(before, after) -> { slices: [{ name, change, status, details }],
+//                          sections: [{ section, added, removed, changed, details }], reordered }
 // toMarkdown(result, { title, links }) -> Markdown for a PR comment
 
 const SECTIONS = ["types", "actors", "screens", "systems", "automations", "aggs", "views"];
@@ -21,14 +22,36 @@ function compare(before, after, value = x => x) {
   };
 }
 
-// "events added: `A`", "events removed: `B`", "event `C`: props changed"
-function listChanges(plural, one, c, what = "changed") {
+const code = n => `\`${n}\``;
+const typeText = v => (v == null ? "" : typeof v === "string" ? v : JSON.stringify(v));
+
+// What changed between two property maps ({ name: type }), or two lists of property names:
+// "props added `lateFee` (dec); removed `note`; changed type `age` s → int".
+export function propChanges(before, after, word = "props") {
+  const map = p => (p == null ? {} : Array.isArray(p) ? Object.fromEntries(p.map(n => [String(n), null]))
+    : typeof p === "object" ? p : null);
+  const B = map(before), A = map(after);
+  if (!B || !A) return `${word} changed`;
+  const typed = (k, v) => code(k) + (typeText(v) ? ` (${typeText(v)})` : "");
+  const added = Object.keys(A).filter(k => !(k in B)), removed = Object.keys(B).filter(k => !(k in A));
+  const retyped = Object.keys(A).filter(k => k in B && !same(A[k], B[k]));
+  const parts = [
+    added.length && `added ${added.map(k => typed(k, A[k])).join(", ")}`,
+    removed.length && `removed ${removed.map(code).join(", ")}`,
+    retyped.length && `changed type ${retyped.map(k => `${code(k)} ${typeText(B[k]) || "untyped"} → ${typeText(A[k]) || "untyped"}`).join(", ")}`,
+  ].filter(Boolean);
+  return parts.length ? `${word} ${parts.join("; ")}` : `${word} reordered`;
+}
+
+// "events added: `A`", "events removed: `B`", "event `C`: <what(name)>"
+function listChanges(plural, one, c, what = () => "changed") {
   const out = [];
-  if (c.added.length) out.push(`${plural} added: ${c.added.map(n => `\`${n}\``).join(", ")}`);
-  if (c.removed.length) out.push(`${plural} removed: ${c.removed.map(n => `\`${n}\``).join(", ")}`);
-  for (const n of c.changed) out.push(`${one} \`${n}\`: ${what}`);
+  if (c.added.length) out.push(`${plural} added: ${c.added.map(code).join(", ")}`);
+  if (c.removed.length) out.push(`${plural} removed: ${c.removed.map(code).join(", ")}`);
+  for (const n of c.changed) out.push(`${one} ${code(n)}: ${what(n)}`);
   return out;
 }
+const byName = list => new Map(list.map(x => [x.name, x]));
 
 function sliceDetails(b, a) {
   const d = [];
@@ -42,9 +65,10 @@ function sliceDetails(b, a) {
     if (!same(b.agg, a.agg)) d.push(`aggregate: ${b.agg ?? "none"} → ${a.agg ?? "none"}`);
     if (!same(b.trigger, a.trigger)) d.push(`trigger: ${ref(b.trigger)} → ${ref(a.trigger)}`);
     if (b.command.name !== a.command.name) d.push(`command: \`${b.command.name}\` → \`${a.command.name}\``);
-    else if (!same(b.command.props, a.command.props)) d.push(`command \`${a.command.name}\`: props changed`);
-    d.push(...listChanges("events", "event", compare(b.events, a.events, e => e.props), "props changed"));
-    d.push(...listChanges("view updates", "view update", compare(b.views, a.views, v => v.touched), "properties changed"));
+    else if (!same(b.command.props, a.command.props)) d.push(`command ${code(a.command.name)}: ${propChanges(b.command.props, a.command.props)}`);
+    const be = byName(b.events), ae = byName(a.events), bv = byName(b.views), av = byName(a.views);
+    d.push(...listChanges("events", "event", compare(b.events, a.events, e => e.props), n => propChanges(be.get(n).props, ae.get(n).props)));
+    d.push(...listChanges("view updates", "view update", compare(b.views, a.views, v => v.touched), n => propChanges(bv.get(n).touched, av.get(n).touched, "properties")));
   }
   if (a.kind === "view" && b.kind === "view") {
     if (b.view !== a.view) d.push(`reads view: \`${b.view}\` → \`${a.view}\``);
@@ -88,8 +112,13 @@ export function diff(before, after) {
   }
   for (const s of B.slices) if (!as.has(s.name)) slices.push({ name: s.name, change: "removed", status: s.status, details: [] });
 
-  const sections = SECTIONS.map(k => ({ section: k, ...compare(B[k] ?? [], A[k] ?? []) }))
-    .filter(c => c.added.length || c.removed.length || c.changed.length);
+  // Types, aggregates and views are property maps, so their changes are listed prop by prop.
+  const PROPS = ["types", "aggs", "views"];
+  const sections = SECTIONS.map(k => {
+    const c = compare(B[k] ?? [], A[k] ?? []), bk = byName(B[k] ?? []), ak = byName(A[k] ?? []);
+    const details = PROPS.includes(k) ? c.changed.map(n => `${code(n)}: ${propChanges(bk.get(n).body, ak.get(n).body)}`) : [];
+    return { section: k, ...c, details };
+  }).filter(c => c.added.length || c.removed.length || c.changed.length);
   // The slices in both, in timeline order: a different order moves columns on the board.
   const kept = names(A.slices).filter(n => bs.has(n));
   const reordered = !same(names(B.slices).filter(n => as.has(n)), kept);
@@ -124,7 +153,7 @@ export function toMarkdown(result, { title = "TEML model", links = null, notes =
     for (const c of sections) {
       const parts = [["added", c.added], ["changed", c.changed], ["removed", c.removed]].filter(([, l]) => l.length)
         .map(([w, l]) => `${w} ${l.map(n => `\`${n}\``).join(", ")}`);
-      out.push(`- ${c.section}: ${parts.join("; ")}`);
+      out.push(`- ${c.section}: ${parts.join("; ")}`, ...c.details.map(d => `  - ${d}`));
     }
     out.push("");
   }
