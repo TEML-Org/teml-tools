@@ -126,3 +126,15 @@ test("existing is read as true or false, and anything else is E5", () => {
   assert.equal(parse(doc("")).model.slices[0].existing, false);
   assert.deepEqual(parse(doc("      existing: yes please\n")).problems.map(p => `${p.code} line ${p.line}`), ["E5 line 10"]);
 });
+
+test("meta keeps its keys in order as text, and story points to meta (§12.7)", () => {
+  const doc = v => `apiVersion: teml.org/v-alpha-003\nmetadata: { name: D }\naggs:\n  - A: { id: g }\nslices:\n  - Add:\n      agg: A\n      events:\n        - Added: { id: g }\n${v}`;
+  const r = parse(doc(`      meta:\n        Story: LIB-42\n        Points: 3\n        Ready: true\n        Due: "2026-11-14"\n`));
+  assert.deepEqual(r.problems, []);
+  assert.deepEqual(r.model.slices[0].meta, [{ key: "Story", value: "LIB-42" }, { key: "Points", value: "3" }, { key: "Ready", value: "true" }, { key: "Due", value: "2026-11-14" }]);
+  const codes = v => parse(doc(v)).problems.map(p => `${p.code} line ${p.line}`);
+  assert.deepEqual(codes(`      meta: [a, b]\n`), ["E5 line 10"]);
+  assert.deepEqual(codes(`      meta:\n        Devs: [Ana, Bo]\n`), ["E5 line 11"]);
+  const story = parse(doc(`      story: HOTEL-12\n`)).problems;
+  assert.deepEqual(story.map(p => [p.code, p.message]), [["E5", "story is now written in meta, as meta: { Story: HOTEL-12 }"]]);
+});

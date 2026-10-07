@@ -6,6 +6,13 @@
 // version; the SVG export leaves the marks out.
 const NOTE_W = 140, NOTE_H = 54, GAP = 12, PAD = 16, LABEL_W = 136, SUB_GAP = 40, HEAD_H = 64;
 const COL_W = NOTE_W * 2 + SUB_GAP + 44;
+// Slice metadata (§12.7) sits under each heading, one row per entry; the headings grow to the longest.
+const META_ROW = 16;
+const headHeight = M => { const rows = Math.max(0, ...M.slices.map(s => s.meta?.length ?? 0)); return HEAD_H + (rows ? rows * META_ROW + 8 : 0); };
+const isLink = v => /^https?:\/\//.test(v);
+// A link shows without its scheme, to fit the column.
+const shortLink = v => (isLink(v) ? v.replace(/^https?:\/\//, "").replace(/\/$/, "") : v);
+const metaValue = v => (isLink(v) ? `<a href="${esc(v)}" target="_blank" rel="noopener">${esc(shortLink(v))}</a>` : esc(v));
 const TYPE_NAMES = { g: "unique identifier", s: "text", int: "whole number", dec: "decimal", bool: "true / false",
   date: "calendar date", dt: "date and time", any: "unspecified" };
 const GEAR = '<svg width="11" height="11" viewBox="0 0 16 16" aria-hidden="true"><path fill="currentColor" d="M9.4 1l.4 1.9c.4.1.8.3 1.1.5l1.7-1 1.4 1.4-1 1.7c.2.3.4.7.5 1.1l1.9.4v2l-1.9.4c-.1.4-.3.8-.5 1.1l1 1.7-1.4 1.4-1.7-1c-.3.2-.7.4-1.1.5L9.4 15h-2l-.4-1.9c-.4-.1-.8-.3-1.1-.5l-1.7 1-1.4-1.4 1-1.7c-.2-.3-.4-.7-.5-1.1L1.6 9V7l1.9-.4c.1-.4.3-.8.5-1.1l-1-1.7 1.4-1.4 1.7 1c.3-.2.7-.4 1.1-.5L7.6 1h1.8zM8.5 5.5a2.5 2.5 0 100 5 2.5 2.5 0 000-5z"/></svg>';
@@ -75,7 +82,8 @@ export function layout(M) {
   addLane("mid", "Commands & read models", "");
   group("agg:", M.aggs, "Events");
   addLane("noagg", "No aggregate", "Events");
-  let y = HEAD_H;
+  const headH = headHeight(M);
+  let y = headH;
   for (const l of lanes) { l.y = y; l.h = l.rows * (NOTE_H + GAP) - GAP + PAD * 2; y += l.h; }
   const W = LABEL_W + M.slices.length * COL_W + 16, H = y;
   const laneY = new Map(lanes.map(l => [l.id, l.y]));
@@ -84,7 +92,7 @@ export function layout(M) {
     n.x = n.sub ? x0 + NOTE_W + SUB_GAP : x0;
     n.y = laneY.get(n.lane) + PAD + n.row * (NOTE_H + GAP);
   });
-  return { notes, edges, lanes, W, H };
+  return { notes, edges, lanes, W, H, headH };
 }
 
 function path(e) {
@@ -131,7 +139,7 @@ function wrap(text, width, size, lines = 2) {
 }
 
 export function toSVG(M) {
-  const { notes, edges, lanes, W, H } = layout(M);
+  const { notes, edges, lanes, W, H, headH } = layout(M);
   const declined = n => isDeclined(M, n);
   const fill = { cmd: EX.cmd, evt: EX.evt, view: EX.view, automation: EX.automation, screen: EX.screen, system: EX.sys };
   const out = [];
@@ -152,7 +160,7 @@ export function toSVG(M) {
     labelLines.forEach(s => { t(14, y, s, ` font-family="${EX.cond}" font-size="13" font-weight="600" fill="${EX.ink}"`); y += 16; });
     subLines.forEach(s => { t(14, y - 2, s, ` font-size="9.5" letter-spacing="0.5" fill="${l.undeclared ? EX.err : EX.muted}"`); y += 12; });
   });
-  out.push(`<line x1="${LABEL_W - 0.5}" y1="${HEAD_H}" x2="${LABEL_W - 0.5}" y2="${H}" stroke="${EX.line}"/>`);
+  out.push(`<line x1="${LABEL_W - 0.5}" y1="${headH}" x2="${LABEL_W - 0.5}" y2="${H}" stroke="${EX.line}"/>`);
   // slice columns: dividers and headings
   const marked = M.slices.some(s => s.existing);
   M.slices.forEach((s, i) => {
@@ -175,8 +183,14 @@ export function toSVG(M) {
     else if (s.status === "InDev") chip("IN DEV", "none", EX.ink, EX.ink);
     else if (no) chip("DECLINED", EX.label, EX.muted);
     else if (s.status) chip(s.status.toUpperCase(), "none", EX.muted, EX.muted, true);
-    const rest = [s.specs.length ? `${s.specs.length} spec${s.specs.length > 1 ? "s" : ""}` : "", s.story ?? ""].filter(Boolean).join("   ");
+    const rest = s.specs.length ? `${s.specs.length} spec${s.specs.length > 1 ? "s" : ""}` : "";
     if (rest) t(mx, 48, rest, ` font-size="10.5" fill="${EX.muted}"`);
+    const kw = Math.min(Math.max(0, ...s.meta.map(m => textW(m.key, 10, 0.6))) + 12, 110);
+    s.meta.forEach((m, k) => {
+      const y = HEAD_H + 6 + k * META_ROW;
+      t(hx, y, wrap(m.key, kw - 10, 10, 1)[0], ` font-size="10" fill="${EX.muted}"`);
+      t(hx + kw, y, wrap(shortLink(m.value), COL_W - 44 - kw, 11, 1)[0], ` font-size="11" fill="${EX.ink}"${isLink(m.value) ? ' text-decoration="underline"' : ""}`);
+    });
   });
   // arrows under the stickies
   edges.forEach(e => out.push(`<path d="${path(e)}" fill="none" stroke="${EX.arrow}" stroke-width="1.4"${declined(e.a) ? ` opacity="${FADE}"` : ""} marker-end="url(#arrow)"/>`));
@@ -212,7 +226,7 @@ export function mountBoard(root, M, opts = {}) {
     detail.innerHTML = "";
     return { select() {}, destroy: () => ac.abort(), width: 0, zoom: () => opts.zoom, selected: () => null };
   }
-  const { notes, edges, lanes, W, H } = layout(M);
+  const { notes, edges, lanes, W, H, headH } = layout(M);
   const changes = M.slices.filter(s => s.kind === "change"), viewSlices = M.slices.filter(s => s.kind === "view");
   const screenActor = new Map(M.screens.map(s => [s.name, s.actor]));
   const sliceOf = s => M.slices.indexOf(s);
@@ -237,8 +251,9 @@ export function mountBoard(root, M, opts = {}) {
     const nSpecs = s.specs.length ? `${s.specs.length} spec${s.specs.length > 1 ? "s" : ""}` : "";
     const kind = s.kind === "view" ? `<span class="viewtag">View</span>` : "";
     const chg = ch ? `<span class="chip ${ch.change}">${ch.change === "added" ? "Added" : "Changed"}</span>` : "";
-    const label = [`${s.kind === "view" ? "View slice" : "Slice"} ${spaced(s.name)}`, marked && (s.existing ? "existing" : "new"), ch && ch.change, status, nSpecs, s.story].filter(Boolean).join(", ");
-    html += `<button type="button" class="col-head${s.status === "Declined" ? " declined" : ""}" data-id="slice:${i}" tabindex="-1" aria-label="${esc(label)}" style="left:${x + 18}px;width:${COL_W - 36}px;height:${HEAD_H}px"><span class="sn">${esc(spaced(s.name))}</span><span class="meta">${kind}${chg}${origin(s)}${st}${nSpecs ? `<span>${nSpecs}</span>` : ""}${s.story ? `<span>${esc(s.story)}</span>` : ""}</span></button>`;
+    const label = [`${s.kind === "view" ? "View slice" : "Slice"} ${spaced(s.name)}`, marked && (s.existing ? "existing" : "new"), ch && ch.change, status, nSpecs].filter(Boolean).join(", ");
+    if (s.meta.length) html += `<dl class="slice-meta" style="left:${x + 22}px;top:${HEAD_H - 2}px;width:${COL_W - 44}px">${s.meta.map(m => `<dt>${esc(m.key)}</dt><dd title="${esc(m.value)}">${metaValue(m.value)}</dd>`).join("")}</dl>`;
+    html += `<button type="button" class="col-head${s.status === "Declined" ? " declined" : ""}" data-id="slice:${i}" tabindex="-1" aria-label="${esc(label)}" style="left:${x + 18}px;width:${COL_W - 36}px;height:${HEAD_H}px"><span class="sn">${esc(spaced(s.name))}</span><span class="meta">${kind}${chg}${origin(s)}${st}${nSpecs ? `<span>${nSpecs}</span>` : ""}</span></button>`;
   });
   notes.forEach(n => {
     const k = n.kind === "automation" ? `${GEAR}${KIND.automation}` : n.kind === "system" ? `${PLUG}${KIND.system}` : n.inferred ? "Command · inferred" : esc(kindName(n.kind));
@@ -311,7 +326,7 @@ export function mountBoard(root, M, opts = {}) {
     const what = d => esc(d).replace(/`([^`]+)`/g, "<code>$1</code>");
     const changes = !ch ? "" : ch.change === "added" ? `<dt>Changes</dt><dd>Added in this version</dd>`
       : `<dt>Changes</dt><dd><ul class="changes">${ch.details.map(d => `<li>${what(d)}</li>`).join("")}</ul></dd>`;
-    const meta = changes + (marked ? `<dt>Existing</dt><dd>${s.existing ? "Yes, already built" : "No, new"}</dd>` : "") + `<dt>Status</dt><dd>${esc(s.status ?? "—")}</dd>${s.description ? `<dt>${s.status === "Declined" ? "Why declined" : "Description"}</dt><dd>${esc(s.description)}</dd>` : ""}${s.story ? `<dt>Story</dt><dd>${esc(s.story)}</dd>` : ""}`;
+    const meta = changes + (marked ? `<dt>Existing</dt><dd>${s.existing ? "Yes, already built" : "No, new"}</dd>` : "") + `<dt>Status</dt><dd>${esc(s.status ?? "—")}</dd>${s.description ? `<dt>${s.status === "Declined" ? "Why declined" : "Description"}</dt><dd>${esc(s.description)}</dd>` : ""}${s.meta.map(m => `<dt>${esc(m.key)}</dt><dd>${metaValue(m.value)}</dd>`).join("")}`;
     if (s.kind === "view") return `<div class="panel">${head}<dl class="kv">${meta}<dt>Read model</dt><dd>${sel(`${i}:view`, spaced(s.view))}</dd>
         <dt>Read by</dt><dd>${s.readBy.map((r, k) => triggerText(r, `${i}:read:${k}`)).join("<br>") || "—"}</dd></dl><div><h3>Specs</h3>${specsHtml(s)}</div></div>`;
     return `<div class="panel">${head}<dl class="kv">${meta}
