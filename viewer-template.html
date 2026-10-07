@@ -47,7 +47,9 @@ __CSS__
   .problems .where { font-family: var(--mono); color: var(--muted); }
   .problems .file { font-family: var(--mono); color: var(--ink); }
   .problems .in-part button { cursor: default; }
-  .board-pane { overflow: auto; padding: 16px; min-width: 0; background: var(--page); }
+  .board-pane { overflow: hidden; padding: 16px; min-width: 0; background: var(--page); }
+  /* The board above, its details below; the bar between them resizes the details (split). */
+  #board { height: 100%; }
   /* The source can be hidden to give the board the whole width; a slim rail brings it back. */
   .main.collapsed { grid-template-columns: auto minmax(0, 1fr); }
   .main.collapsed .editor { display: none; }
@@ -66,6 +68,7 @@ __CSS__
     .main { grid-template-columns: minmax(0, 1fr); }
     .editor { height: 65vh; border-right: 0; border-bottom: 1px solid var(--line); }
     .board-pane { overflow: visible; }
+    #board { height: 90vh; }
     .main.collapsed { grid-template-columns: minmax(0, 1fr); }
     .main.collapsed .rail { width: auto; flex-direction: row; justify-content: center; padding: 10px; border-right: 0; border-bottom: 1px solid var(--line); }
     .main.collapsed .rail .label { writing-mode: horizontal-tb; }
@@ -105,7 +108,7 @@ __JS__
       </section>
     </section>
     <section class="board-pane" aria-label="Board">
-      <teml-board id="board" hide-problems></teml-board>
+      <teml-board id="board" hide-problems split="30"></teml-board>
     </section>
   </main>
 </div>
@@ -192,6 +195,10 @@ function showSource(show, remember = true) {
 $("toggle-source").addEventListener("click", () => showSource($("main").classList.contains("collapsed")));
 $("rail").addEventListener("click", () => { showSource(true); src.focus({ preventScroll: true }); });
 try { if (localStorage.getItem("teml-viewer-source") === "hidden") showSource(false, false); } catch { /* shown */ }
+
+// The details' height, as last dragged.
+try { const h = localStorage.getItem("teml-viewer-detail"); if (h) board.setAttribute("split", h); } catch { /* 30% */ }
+board.addEventListener("teml-split", e => { try { localStorage.setItem("teml-viewer-detail", e.detail.size); } catch { /* not remembered */ } });
 
 function jump(line, col) {
   showSource(true);
