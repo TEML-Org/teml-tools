@@ -49,6 +49,11 @@
   .col-bar { position: absolute; top: 0; height: 4px; z-index: 1; }
   .col-bar.added { background: var(--added); } .col-bar.changed { background: var(--changed); }
   .changes { margin: 0; padding-left: 18px; } .changes li { margin: 2px 0; }
+  /* Slice metadata (§12.7) under each heading: key, then value, one row each; long values end in "…". */
+  .slice-meta { position: absolute; z-index: 2; margin: 0; display: grid; grid-template-columns: max-content minmax(0, 1fr); column-gap: 10px; font-size: 11px; line-height: 16px; }
+  .slice-meta dt { color: var(--muted); font-size: 10px; max-width: 110px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  .slice-meta dd { margin: 0; color: var(--ink); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  .slice-meta a { color: inherit; text-underline-offset: 2px; }
   .col-head.declined .sn { color: var(--muted); text-decoration: line-through; }
   .note.declined:not(.sel):not(.linked), .edge.declined:not(.hot) { opacity: .35; }
   .note.declined:not(.sel):not(.linked) { filter: grayscale(1); }
@@ -81,6 +86,7 @@
   .kind.screen { background: var(--screen); border: 1px solid var(--screen-edge); } .kind.slice { background: var(--label-bg); color: var(--ink); border: 1px solid var(--line); }
   .kv { display: grid; grid-template-columns: max-content minmax(0, 1fr); gap: 4px 14px; font-size: 14px; margin: 0; }
   .kv dt { color: var(--muted); } .kv dd { margin: 0; overflow-wrap: anywhere; }
+  .kv dd a { color: inherit; text-underline-offset: 2px; }
   .props { list-style: none; margin: 0; padding: 0; font: 13px/1.6 var(--mono); }
   .props .props { padding-left: 16px; border-left: 1px solid var(--line); margin-left: 4px; }
   .props .ty { color: var(--muted); }

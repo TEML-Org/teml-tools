@@ -117,3 +117,13 @@ test("a declined slice is drawn faded and struck through, with its reason in the
   assert.match(svg, /text-decoration="line-through">Delete User</);
   assert.match(svg, />DECLINED</);
 });
+
+test("slice metadata grows the headings to the longest list, and draws in the export", () => {
+  const doc = meta => parse(`slices:\n  - A:\n      events: [E1]\n${meta}  - B:\n      events: [E2]\n`).model;
+  const plain = layout(doc("")), withMeta = layout(doc("      meta: { Story: LIB-42, Link: https://x.example/LIB-42, Points: 3 }\n"));
+  assert.equal(withMeta.headH - plain.headH, 3 * 16 + 8);
+  assert.equal(withMeta.lanes[0].y, withMeta.headH);
+  const svg = toSVG(doc("      meta: { Story: LIB-42, Link: https://x.example/LIB-42 }\n"));
+  assert.match(svg, />LIB-42</);
+  assert.match(svg, />x\.example\/LIB-42</);
+});

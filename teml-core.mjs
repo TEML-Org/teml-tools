@@ -162,6 +162,13 @@ function check(js, report) {
     if (!isMap(s)) { E("E5", w, "a slice needs a body"); continue; }
     if (s.status === "Declined" && !s.description) warn("W5", [...w, "status"], "is declined, but has no description saying why");
     if ("existing" in s && typeof s.existing !== "boolean") E("E5", [...w, "existing"], "must be true or false");
+    // §12.7: meta maps free keys to text, numbers or true/false. story was folded into it.
+    if ("meta" in s) {
+      if (!isMap(s.meta)) E("E5", [...w, "meta"], "must be a mapping of names to values");
+      else for (const [k, v] of Object.entries(s.meta))
+        if (v === null || typeof v === "object") E("E5", [...w, "meta", k], "must be text, a number or true/false");
+    }
+    if ("story" in s) E("E5", [...w, "story"], `story is now written in meta, as meta: { Story: ${typeof s.story === "string" ? s.story : "…"} }`);
     const isChange = "events" in s, isView = "view" in s;
     if (isChange === isView) { E("E5", w, `must have either events (change slice) or a view (view slice)${isChange ? ", not both" : ""}`); continue; }
 
@@ -276,6 +283,8 @@ export function mergedText(data) {
 }
 
 // ---- normalized model ----
+// Slice metadata (§12.7) as [{ key, value }] in the order written, values as text.
+const metaOf = m => (isMap(m) ? Object.entries(m).filter(([, v]) => v !== null && typeof v !== "object").map(([key, v]) => ({ key, value: String(v) })) : []);
 // Built from whatever parses, so a document with errors still draws as far as it can.
 function toModel(js) {
   const named = v => (Array.isArray(v) ? v.map(entry).filter(Boolean) : []);
@@ -295,7 +304,7 @@ function toModel(js) {
     const specs = (Array.isArray(b.specs) ? b.specs : []).filter(isMap).map(sp => ({
       name: String(sp.name ?? ""), given: insts(sp.given), when: sp.when ? inst(sp.when) : null, then: insts(sp.then),
     }));
-    const common = { name, status: str(b.status), existing: b.existing === true, story: str(b.story), description: str(b.description), specs };
+    const common = { name, status: str(b.status), existing: b.existing === true, meta: metaOf(b.meta), description: str(b.description), specs };
     if ("view" in b) return { kind: "view", view: String(b.view), readBy: (Array.isArray(b.readBy) ? b.readBy : []).map(ref).filter(Boolean), ...common };
     const [cname, cprops] = (b.command !== undefined && entry(b.command)) || [name, null];
     const command = { name: cname, props: cprops, inferred: b.command === undefined };

@@ -100,3 +100,9 @@ test("diff says when a slice becomes existing", () => {
   assert.deepEqual(diff(doc(""), doc("      existing: true\n")).slices[0].details, ["now marked existing (already built)"]);
   assert.deepEqual(diff(doc("      existing: true\n"), doc("")).slices[0].details, ["no longer marked existing"]);
 });
+
+test("diff lists meta changes key by key", () => {
+  const doc = v => parse(`slices:\n  - Add:\n      events: [Added]\n      meta: ${v}\n`).model;
+  assert.deepEqual(diff(doc("{ Story: A-1, Points: 3, Dev: Ana }"), doc("{ Story: A-1, Points: 5, Due: 2026-11-14 }")).slices[0].details,
+    ["meta Points: 3 → 5", "meta Due: 2026-11-14", "meta Dev removed"]);
+});
