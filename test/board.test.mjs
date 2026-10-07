@@ -34,6 +34,15 @@ test("in every view slice, readers are drawn to the right of the read model", ()
   }
 });
 
+test("hotel: read models an automation works from are drawn as to-do lists", () => {
+  const L = layout(parse(hotel).model), names = kind => [...new Set(L.notes.filter(n => n.kind === "view" && !!n.todo === kind).map(n => n.name))].sort();
+  assert.deepEqual(names(true), ["ConfirmationsToSend", "PaymentsToRequest"]);
+  assert.ok(names(false).includes("RoomAvailability"));
+  const svg = toSVG(parse(hotel).model);
+  assert.match(svg, />TO-DO LIST</);
+  assert.match(svg, />VIEW</);
+});
+
 test("changing a slice's agg moves its events to that aggregate's lane", () => {
   assert.equal(laneOf(layout(parse(hotel).model), "evt", "RoomCleaned"), "agg:RoomAgg");
   const moved = hotel.replace(/(MarkRoomCleaned:[\s\S]*?agg: )RoomAgg/, "$1BookingAgg");
