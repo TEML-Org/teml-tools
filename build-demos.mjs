@@ -36,6 +36,16 @@ const DEMOS = [
     ],
   },
   {
+    key: "existing", tab: "Existing slices", file: ex("features/existing-slices.teml.yaml"), select: "LendBook",
+    title: "Existing and new slices",
+    intro: "A model of changes to a running library system. Slices already built are marked existing; the rest are new. Status says what work is left, so an existing slice can still need work, such as a new field, which is usually less than building a slice.",
+    notice: [
+      "<b>Add Book</b> and <b>Return Book</b> are existing and completed: nothing to do.",
+      "<b>Lend Book</b> and <b>Show My Loans</b> are existing but planned: each needs a due date added. Click one to see what changes.",
+      "<b>Renew Loan</b> is new and planned: the whole slice is still to build.",
+    ],
+  },
+  {
     key: "hotel", tab: "Full model: hotel", file: ex("hotel.teml.yaml"), select: "RecordPayment",
     title: "Everything together: the hotel",
     intro: "The classic Event Modeling hotel example, with four actors, five view slices, two automations, and a payment provider that calls our API.",

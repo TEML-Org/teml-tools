@@ -119,3 +119,10 @@ test("mergedText writes a model with parts as one document", () => {
   assert.deepEqual(parse(text).problems, []);
   assert.deepEqual(parse(text).model, parse(splitRoot, { parts: splitParts }).model);
 });
+
+test("existing is read as true or false, and anything else is E5", () => {
+  const doc = v => `apiVersion: teml.org/v-alpha-003\nmetadata: { name: D }\naggs:\n  - A: { id: g }\nslices:\n  - Add:\n      agg: A\n      events:\n        - Added: { id: g }\n${v}`;
+  assert.equal(parse(doc("      existing: true\n")).model.slices[0].existing, true);
+  assert.equal(parse(doc("")).model.slices[0].existing, false);
+  assert.deepEqual(parse(doc("      existing: yes please\n")).problems.map(p => `${p.code} line ${p.line}`), ["E5 line 10"]);
+});

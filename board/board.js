@@ -154,6 +154,7 @@ export function toSVG(M) {
   });
   out.push(`<line x1="${LABEL_W - 0.5}" y1="${HEAD_H}" x2="${LABEL_W - 0.5}" y2="${H}" stroke="${EX.line}"/>`);
   // slice columns: dividers and headings
+  const marked = M.slices.some(s => s.existing);
   M.slices.forEach((s, i) => {
     const x = LABEL_W + i * COL_W;
     if (i > 0) out.push(`<line x1="${x}" y1="0" x2="${x}" y2="${H}" stroke="${EX.line}" stroke-dasharray="4 4"/>`);
@@ -168,6 +169,8 @@ export function toSVG(M) {
       mx += w + 6;
     };
     if (s.kind === "view") chip("VIEW", EX.view, EX.noteInk);
+    // Existing or new (§12.1), shown once the model marks any slice as existing.
+    if (marked) s.existing ? chip("EXISTING", EX.label, EX.ink) : chip("NEW", "none", EX.ink, EX.line);
     if (s.status === "Completed") chip("COMPLETED", EX.ink, "#ffffff");
     else if (s.status === "InDev") chip("IN DEV", "none", EX.ink, EX.ink);
     else if (no) chip("DECLINED", EX.label, EX.muted);
@@ -222,6 +225,9 @@ export function mountBoard(root, M, opts = {}) {
     html += `<div class="lane${l.undeclared ? " undeclared" : ""}" style="top:${l.y}px;height:${l.h}px;width:${W}px"><div class="lane-label" style="width:${LABEL_W}px"><b>${esc(l.label)}</b>${l.sub ? `<small>${esc(l.sub)}</small>` : ""}</div></div>`;
   });
   const changeOf = new Map((opts.changes?.slices ?? []).filter(c => c.change !== "removed").map(c => [c.name, c]));
+  // Existing or new (§12.1), shown once the model marks any slice as existing.
+  const marked = M.slices.some(s => s.existing);
+  const origin = s => !marked ? "" : s.existing ? `<span class="chip existing">Existing</span>` : `<span class="chip new">New</span>`;
   M.slices.forEach((s, i) => {
     const x = LABEL_W + i * COL_W, ch = changeOf.get(s.name);
     if (i > 0) html += `<div class="divider" style="left:${x}px;height:${H}px"></div>`;
@@ -230,9 +236,9 @@ export function mountBoard(root, M, opts = {}) {
     const st = s.status ? `<span class="chip ${["Completed", "InDev", "Declined"].includes(s.status) ? s.status : "other"}">${esc(status)}</span>` : "";
     const nSpecs = s.specs.length ? `${s.specs.length} spec${s.specs.length > 1 ? "s" : ""}` : "";
     const kind = s.kind === "view" ? `<span class="viewtag">View</span>` : "";
-    const chg = ch ? `<span class="chip ${ch.change}">${ch.change === "added" ? "New" : "Changed"}</span>` : "";
-    const label = [`${s.kind === "view" ? "View slice" : "Slice"} ${spaced(s.name)}`, ch && (ch.change === "added" ? "new" : "changed"), status, nSpecs, s.story].filter(Boolean).join(", ");
-    html += `<button type="button" class="col-head${s.status === "Declined" ? " declined" : ""}" data-id="slice:${i}" tabindex="-1" aria-label="${esc(label)}" style="left:${x + 18}px;width:${COL_W - 36}px;height:${HEAD_H}px"><span class="sn">${esc(spaced(s.name))}</span><span class="meta">${kind}${chg}${st}${nSpecs ? `<span>${nSpecs}</span>` : ""}${s.story ? `<span>${esc(s.story)}</span>` : ""}</span></button>`;
+    const chg = ch ? `<span class="chip ${ch.change}">${ch.change === "added" ? "Added" : "Changed"}</span>` : "";
+    const label = [`${s.kind === "view" ? "View slice" : "Slice"} ${spaced(s.name)}`, marked && (s.existing ? "existing" : "new"), ch && ch.change, status, nSpecs, s.story].filter(Boolean).join(", ");
+    html += `<button type="button" class="col-head${s.status === "Declined" ? " declined" : ""}" data-id="slice:${i}" tabindex="-1" aria-label="${esc(label)}" style="left:${x + 18}px;width:${COL_W - 36}px;height:${HEAD_H}px"><span class="sn">${esc(spaced(s.name))}</span><span class="meta">${kind}${chg}${origin(s)}${st}${nSpecs ? `<span>${nSpecs}</span>` : ""}${s.story ? `<span>${esc(s.story)}</span>` : ""}</span></button>`;
   });
   notes.forEach(n => {
     const k = n.kind === "automation" ? `${GEAR}${KIND.automation}` : n.kind === "system" ? `${PLUG}${KIND.system}` : n.inferred ? "Command · inferred" : esc(kindName(n.kind));
@@ -303,9 +309,9 @@ export function mountBoard(root, M, opts = {}) {
     const head = `<h2><span class="kind slice">${s.kind === "view" ? "View slice" : "Slice"}</span>${esc(spaced(s.name))}</h2>`;
     const ch = changeOf.get(s.name);
     const what = d => esc(d).replace(/`([^`]+)`/g, "<code>$1</code>");
-    const changes = !ch ? "" : ch.change === "added" ? `<dt>Changes</dt><dd>New in this version</dd>`
+    const changes = !ch ? "" : ch.change === "added" ? `<dt>Changes</dt><dd>Added in this version</dd>`
       : `<dt>Changes</dt><dd><ul class="changes">${ch.details.map(d => `<li>${what(d)}</li>`).join("")}</ul></dd>`;
-    const meta = changes + `<dt>Status</dt><dd>${esc(s.status ?? "—")}</dd>${s.description ? `<dt>${s.status === "Declined" ? "Why declined" : "Description"}</dt><dd>${esc(s.description)}</dd>` : ""}${s.story ? `<dt>Story</dt><dd>${esc(s.story)}</dd>` : ""}`;
+    const meta = changes + (marked ? `<dt>Existing</dt><dd>${s.existing ? "Yes, already built" : "No, new"}</dd>` : "") + `<dt>Status</dt><dd>${esc(s.status ?? "—")}</dd>${s.description ? `<dt>${s.status === "Declined" ? "Why declined" : "Description"}</dt><dd>${esc(s.description)}</dd>` : ""}${s.story ? `<dt>Story</dt><dd>${esc(s.story)}</dd>` : ""}`;
     if (s.kind === "view") return `<div class="panel">${head}<dl class="kv">${meta}<dt>Read model</dt><dd>${sel(`${i}:view`, spaced(s.view))}</dd>
         <dt>Read by</dt><dd>${s.readBy.map((r, k) => triggerText(r, `${i}:read:${k}`)).join("<br>") || "—"}</dd></dl><div><h3>Specs</h3>${specsHtml(s)}</div></div>`;
     return `<div class="panel">${head}<dl class="kv">${meta}

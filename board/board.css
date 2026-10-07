@@ -40,6 +40,9 @@
   .chip.InDev::before { content: ""; display: inline-block; width: 6px; height: 6px; border-radius: 50%; background: currentColor; margin-right: 4px; vertical-align: 1px; }
   .chip.other { border: 1px dashed var(--muted); color: var(--muted); }
   .chip.Declined { background: var(--label-bg); color: var(--muted); }
+  /* Existing or new (§12.1). */
+  .chip.existing { background: var(--label-bg); color: var(--ink); }
+  .chip.new { border: 1px solid var(--line); color: var(--ink); }
   /* Changes against a base version (<teml-board>.base): a chip and a bar over the column. */
   .chip.added { border: 1px solid var(--added); color: var(--added); }
   .chip.changed { border: 1px solid var(--changed); color: var(--changed); }
