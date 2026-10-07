@@ -7,7 +7,8 @@
   .sw { width: 14px; height: 14px; border-radius: 2px; display: inline-block; }
   .sw.screen { background: var(--screen); border: 1px solid var(--screen-edge); }
   .sw.sys { background: var(--sys); border: 1px solid var(--sys-edge); }
-  .sw.automation { background: var(--automation); } .sw.cmd { background: var(--cmd); } .sw.view { background: var(--view); } .sw.evt { background: var(--evt); }
+  .sw.automation { background: var(--automation); } .sw.cmd { background: var(--cmd); } .sw.view { background: var(--view); }
+  .sw.todo { background: var(--todo); box-shadow: inset 3px 0 var(--view); } .sw.evt { background: var(--evt); }
   .zoom { display: inline-flex; border: 1px solid var(--line); border-radius: 6px; overflow: hidden; background: var(--surface); }
   .zoom button { font: 500 13px var(--sans); color: var(--ink); background: none; border: 0; padding: 6px 12px; cursor: pointer; }
   .zoom button + button { border-left: 1px solid var(--line); }
@@ -32,6 +33,7 @@
   .col-head:hover .sn { text-decoration: underline; text-underline-offset: 3px; }
   .col-head.sel .sn { text-decoration: underline; text-decoration-thickness: 2px; text-underline-offset: 3px; }
   .col-head .viewtag { font: 600 10px/1 var(--sans); letter-spacing: 0.05em; text-transform: uppercase; padding: 3px 6px; border-radius: 3px; background: var(--view); color: var(--note-ink); }
+  .col-head .viewtag.todo { background: var(--todo); box-shadow: inset 3px 0 var(--view); }
   .divider { position: absolute; top: 0; width: 0; border-left: 1px dashed var(--line); z-index: 0; }
 
   .chip { font: 600 10px/1 var(--sans); letter-spacing: 0.05em; text-transform: uppercase; padding: 3px 6px; border-radius: 99px; white-space: nowrap; }
@@ -62,6 +64,9 @@
   .note .nm { font: 600 13.5px/1.2 var(--cond); overflow-wrap: anywhere; }
   .note .k { font: 500 10px/1 var(--sans); text-transform: uppercase; letter-spacing: 0.06em; opacity: .7; display: flex; align-items: center; gap: 4px; }
   .note.cmd { background: var(--cmd); } .note.evt { background: var(--evt); } .note.view { background: var(--view); } .note.automation { background: var(--automation); }
+  /* A to-do list is a read model an automation works from: its own colour, with a read-model stripe. */
+  .note.todo { background: var(--todo); box-shadow: inset 4px 0 var(--view), 0 1px 0 rgba(0,0,0,.08), 0 2px 6px rgba(0,0,0,.08); }
+  .note.todo:hover { box-shadow: inset 4px 0 var(--view), 0 2px 0 rgba(0,0,0,.08), 0 6px 14px rgba(0,0,0,.14); }
   .note.screen { background: var(--screen); border: 1px solid var(--screen-edge); }
   .note.screen::after { content: ""; position: absolute; left: 8px; right: 8px; top: 5px; height: 3px; border-radius: 2px; background: var(--screen-edge); opacity: .35; }
   .note.system { background: var(--sys); border: 1px solid var(--sys-edge); }
@@ -82,6 +87,7 @@
   .panel h3 { font: 600 11px/1 var(--sans); text-transform: uppercase; letter-spacing: 0.07em; color: var(--muted); margin: 0 0 6px; }
   .kind { font: 500 11px/1 var(--sans); text-transform: uppercase; letter-spacing: 0.06em; padding: 4px 7px; border-radius: 3px; color: var(--note-ink); }
   .kind.cmd { background: var(--cmd); } .kind.evt { background: var(--evt); } .kind.view { background: var(--view); } .kind.automation { background: var(--automation); }
+  .kind.todo { background: var(--todo); box-shadow: inset 3px 0 var(--view); }
   .kind.system { background: var(--sys); border: 1px solid var(--sys-edge); }
   .kind.screen { background: var(--screen); border: 1px solid var(--screen-edge); } .kind.slice { background: var(--label-bg); color: var(--ink); border: 1px solid var(--line); }
   .kv { display: grid; grid-template-columns: max-content minmax(0, 1fr); gap: 4px 14px; font-size: 14px; margin: 0; }

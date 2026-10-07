@@ -17,7 +17,9 @@ const TYPE_NAMES = { g: "unique identifier", s: "text", int: "whole number", dec
   date: "calendar date", dt: "date and time", any: "unspecified" };
 const GEAR = '<svg width="11" height="11" viewBox="0 0 16 16" aria-hidden="true"><path fill="currentColor" d="M9.4 1l.4 1.9c.4.1.8.3 1.1.5l1.7-1 1.4 1.4-1 1.7c.2.3.4.7.5 1.1l1.9.4v2l-1.9.4c-.1.4-.3.8-.5 1.1l1 1.7-1.4 1.4-1.7-1c-.3.2-.7.4-1.1.5L9.4 15h-2l-.4-1.9c-.4-.1-.8-.3-1.1-.5l-1.7 1-1.4-1.4 1-1.7c-.2-.3-.4-.7-.5-1.1L1.6 9V7l1.9-.4c.1-.4.3-.8.5-1.1l-1-1.7 1.4-1.4 1.7 1c.3-.2.7-.4 1.1-.5L7.6 1h1.8zM8.5 5.5a2.5 2.5 0 100 5 2.5 2.5 0 000-5z"/></svg>';
 const PLUG = '<svg width="11" height="11" viewBox="0 0 16 16" aria-hidden="true"><path fill="currentColor" d="M5 1h1.5v3.5h3V1H11v3.5h1.5V8a4.5 4.5 0 01-3.75 4.44V15h-1.5v-2.56A4.5 4.5 0 013.5 8V4.5H5V1z"/></svg>';
-const KIND = { screen: "Screen", automation: "Automation", system: "API call", cmd: "Command", view: "Read model", evt: "Event" };
+// A checklist: a read model that an automation works from (its to-do list).
+const CHECKS = '<svg width="11" height="11" viewBox="0 0 16 16" aria-hidden="true"><path fill="currentColor" d="M1.3 3.2l1-1 1.2 1.2L5.9 1l1 1-3.4 3.4zM8 2.5h7v1.6H8zM1.3 8.7l1-1 1.2 1.2 2.4-2.4 1 1-3.4 3.4zM8 8h7v1.6H8zM1.5 12.5h4v3h-4zM8 13.4h7V15H8z"/></svg>';
+const KIND = { screen: "Screen", automation: "Automation", system: "API call", cmd: "Command", view: "Read model", todo: "To-do list", evt: "Event" };
 const esc = s => String(s).replace(/[&<>"]/g, c => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;" })[c]);
 const spaced = n => String(n).replace(/([a-z])([A-Z])/g, "$1 $2");
 const kindName = k => KIND[k] ?? spaced(k);
@@ -33,11 +35,16 @@ export function facts(M) {
   return n.filter(([c]) => c > 0).map(([c, l]) => `<span><b>${c}</b> ${l}</span>`).join("");
 }
 
+// Read models an automation works from: its to-do lists (§12.6). They get their own sticky.
+export const todoViews = M => new Set(M.slices.filter(s => s.kind === "view" && s.readBy.some(r => r.kind === "automation")).map(s => s.view));
+const noteKind = n => (n.todo ? "todo" : n.kind);
+
 // Notes and slices are identified by slice index, so names repeated across slices stay distinct.
 export function layout(M) {
   const screenActor = new Map(M.screens.map(s => [s.name, s.actor]));
   const actorLane = name => (screenActor.get(name) ? "actor:" + screenActor.get(name) : "screens");
   const triggerLane = t => (t.kind === "automation" ? "automation" : t.kind === "system" ? "sys:" + t.name : actorLane(t.name));
+  const todos = todoViews(M);
 
   // ---- placement: every note gets a lane and a sub-column, then stacks ----
   const notes = [], edges = [];
@@ -49,7 +56,7 @@ export function layout(M) {
   };
   M.slices.forEach((s, i) => {
     if (s.kind === "view") {
-      const v = put({ id: `${i}:view`, kind: "view", name: s.view, slice: i, ref: { name: s.view, touched: [] } }, "mid", 0);
+      const v = put({ id: `${i}:view`, kind: "view", name: s.view, slice: i, ref: { name: s.view, touched: [] }, todo: todos.has(s.view) }, "mid", 0);
       // Readers sit to the right of the read model: on the timeline the read model
       // must exist before a screen can show it, so information flows left to right.
       s.readBy.forEach((r, k) => edges.push({ a: v, b: put({ id: `${i}:read:${k}`, kind: r.kind, name: r.name, slice: i }, triggerLane(r), 1), t: "read" }));
@@ -60,7 +67,7 @@ export function layout(M) {
     if (trig) edges.push({ a: trig, b: cmd, t: "down" });
     const evs = s.events.map((e, k) => put({ id: `${i}:evt:${k}`, kind: "evt", name: e.name, slice: i, ev: e }, s.agg ? "agg:" + s.agg : "noagg", 0));
     evs.forEach(e => edges.push({ a: cmd, b: e, t: "down" }));
-    const vs = s.views.map((v, k) => put({ id: `${i}:view:${k}`, kind: "view", name: v.name, slice: i, ref: v }, "mid", 1));
+    const vs = s.views.map((v, k) => put({ id: `${i}:view:${k}`, kind: "view", name: v.name, slice: i, ref: v, todo: todos.has(v.name) }, "mid", 1));
     evs.forEach(e => vs.forEach(v => edges.push({ a: e, b: v, t: "up" })));
   });
 
@@ -116,7 +123,7 @@ const isDeclined = (M, n) => M.slices[n.slice]?.status === "Declined";
 // An SVG opened as an image can't load web fonts, so text falls back to the stacks below.
 const EX = {
   board: "#ffffff", line: "#d4d9df", label: "#f0f3f6", laneAlt: "#f7f8f9", ink: "#1b2128", muted: "#5b6573", arrow: "#7a8491", noteInk: "#1b2027",
-  cmd: "#86bdf2", evt: "#f7ab5e", view: "#93d494", screen: "#ffffff", screenEdge: "#98a2ae", automation: "#d3cbf1", sys: "#dbe9ec", sysEdge: "#6f8e96", err: "#c8423b",
+  cmd: "#86bdf2", evt: "#f7ab5e", view: "#93d494", todo: "#f6e48b", screen: "#ffffff", screenEdge: "#98a2ae", automation: "#d3cbf1", sys: "#dbe9ec", sysEdge: "#6f8e96", err: "#c8423b",
   sans: "'IBM Plex Sans', 'Helvetica Neue', Arial, sans-serif", cond: "'IBM Plex Sans Condensed', 'Arial Narrow', 'Helvetica Neue', Arial, sans-serif",
 };
 const iconPath = svg => svg.match(/ d="([^"]+)"/)[1];
@@ -141,7 +148,8 @@ function wrap(text, width, size, lines = 2) {
 export function toSVG(M) {
   const { notes, edges, lanes, W, H, headH } = layout(M);
   const declined = n => isDeclined(M, n);
-  const fill = { cmd: EX.cmd, evt: EX.evt, view: EX.view, automation: EX.automation, screen: EX.screen, system: EX.sys };
+  const fill = { cmd: EX.cmd, evt: EX.evt, view: EX.view, todo: EX.todo, automation: EX.automation, screen: EX.screen, system: EX.sys };
+  const todos = todoViews(M);
   const out = [];
   const t = (x, y, s, a = "") => out.push(`<text x="${x}" y="${y}"${a}>${esc(s)}</text>`);
   out.push(`<svg xmlns="http://www.w3.org/2000/svg" width="${W}" height="${H}" viewBox="0 0 ${W} ${H}" font-family="${EX.sans}">`,
@@ -176,7 +184,7 @@ export function toSVG(M) {
       t(mx + 6, 48, label, ` font-size="9" font-weight="600" letter-spacing="0.5" fill="${fg}"`);
       mx += w + 6;
     };
-    if (s.kind === "view") chip("VIEW", EX.view, EX.noteInk);
+    if (s.kind === "view") todos.has(s.view) ? chip("TO-DO LIST", EX.todo, EX.noteInk) : chip("VIEW", EX.view, EX.noteInk);
     // Existing or new (§12.1), shown once the model marks any slice as existing.
     if (marked) s.existing ? chip("EXISTING", EX.label, EX.ink) : chip("NEW", "none", EX.ink, EX.line);
     if (s.status === "Completed") chip("COMPLETED", EX.ink, "#ffffff");
@@ -197,11 +205,12 @@ export function toSVG(M) {
   // stickies
   notes.forEach(n => {
     const edge = n.kind === "screen" ? EX.screenEdge : n.kind === "system" ? EX.sysEdge : null;
-    out.push(`<g${declined(n) ? ` opacity="${FADE}" filter="url(#declined)"` : ""}><rect x="${n.x}" y="${n.y}" width="${NOTE_W}" height="${NOTE_H}" rx="3" fill="${fill[n.kind] ?? EX.screen}"${edge ? ` stroke="${edge}"` : ""}/>`);
+    out.push(`<g${declined(n) ? ` opacity="${FADE}" filter="url(#declined)"` : ""}><rect x="${n.x}" y="${n.y}" width="${NOTE_W}" height="${NOTE_H}" rx="3" fill="${fill[noteKind(n)] ?? EX.screen}"${edge ? ` stroke="${edge}"` : ""}/>`);
+    if (n.todo) out.push(`<rect x="${n.x}" y="${n.y}" width="4" height="${NOTE_H}" fill="${EX.view}"/>`);
     if (n.inferred) out.push(`<rect x="${n.x}" y="${n.y}" width="${NOTE_W}" height="${NOTE_H}" rx="3" fill="url(#inferred)"/>`);
     if (n.kind === "screen") out.push(`<rect x="${n.x + 8}" y="${n.y + 5}" width="${NOTE_W - 16}" height="3" rx="1.5" fill="${EX.screenEdge}" fill-opacity="0.35"/>`);
-    const icon = n.kind === "automation" ? GEAR : n.kind === "system" ? PLUG : null;
-    const kind = (n.inferred ? "Command · inferred" : kindName(n.kind)).toUpperCase();
+    const icon = n.kind === "automation" ? GEAR : n.kind === "system" ? PLUG : n.todo ? CHECKS : null;
+    const kind = (n.inferred ? "Command · inferred" : kindName(noteKind(n))).toUpperCase();
     // Two lines at 13px; a longer name gets three at 12px before anything is cut.
     let size = 13, name = wrap(spaced(n.name), NOTE_W - 20, 13, 3);
     if (name.length > 2) { size = 12; name = wrap(spaced(n.name), NOTE_W - 20, 12, 3); }
@@ -231,6 +240,7 @@ export function mountBoard(root, M, opts = {}) {
   const screenActor = new Map(M.screens.map(s => [s.name, s.actor]));
   const sliceOf = s => M.slices.indexOf(s);
   const laneLabel = new Map(lanes.map(l => [l.id, l.label]));
+  const todoNames = todoViews(M);
 
   // ---- render ----
   board.style.width = W + "px"; board.style.height = H + "px";
@@ -249,16 +259,16 @@ export function mountBoard(root, M, opts = {}) {
     const status = s.status === "InDev" ? "In dev" : s.status;
     const st = s.status ? `<span class="chip ${["Completed", "InDev", "Declined"].includes(s.status) ? s.status : "other"}">${esc(status)}</span>` : "";
     const nSpecs = s.specs.length ? `${s.specs.length} spec${s.specs.length > 1 ? "s" : ""}` : "";
-    const kind = s.kind === "view" ? `<span class="viewtag">View</span>` : "";
+    const kind = s.kind !== "view" ? "" : todoNames.has(s.view) ? `<span class="viewtag todo">To-do list</span>` : `<span class="viewtag">View</span>`;
     const chg = ch ? `<span class="chip ${ch.change}">${ch.change === "added" ? "Added" : "Changed"}</span>` : "";
     const label = [`${s.kind === "view" ? "View slice" : "Slice"} ${spaced(s.name)}`, marked && (s.existing ? "existing" : "new"), ch && ch.change, status, nSpecs].filter(Boolean).join(", ");
     if (s.meta.length) html += `<dl class="slice-meta" style="left:${x + 22}px;top:${HEAD_H - 2}px;width:${COL_W - 44}px">${s.meta.map(m => `<dt>${esc(m.key)}</dt><dd title="${esc(m.value)}">${metaValue(m.value)}</dd>`).join("")}</dl>`;
     html += `<button type="button" class="col-head${s.status === "Declined" ? " declined" : ""}" data-id="slice:${i}" tabindex="-1" aria-label="${esc(label)}" style="left:${x + 18}px;width:${COL_W - 36}px;height:${HEAD_H}px"><span class="sn">${esc(spaced(s.name))}</span><span class="meta">${kind}${chg}${origin(s)}${st}${nSpecs ? `<span>${nSpecs}</span>` : ""}</span></button>`;
   });
   notes.forEach(n => {
-    const k = n.kind === "automation" ? `${GEAR}${KIND.automation}` : n.kind === "system" ? `${PLUG}${KIND.system}` : n.inferred ? "Command · inferred" : esc(kindName(n.kind));
-    const label = `${n.inferred ? "Inferred command" : kindName(n.kind)} ${spaced(n.name)}, in ${laneLabel.get(n.lane)}, slice ${spaced(M.slices[n.slice].name)}`;
-    html += `<button type="button" class="note ${esc(n.kind)}${n.inferred ? " inferred" : ""}${isDeclined(M, n) ? " declined" : ""}" data-id="${n.id}" data-slice="${n.slice}" tabindex="-1" aria-label="${esc(label)}" style="left:${n.x}px;top:${n.y}px;width:${NOTE_W}px;height:${NOTE_H}px"><span class="k" aria-hidden="true">${k}</span><span class="nm" aria-hidden="true">${esc(spaced(n.name))}</span></button>`;
+    const k = n.kind === "automation" ? `${GEAR}${KIND.automation}` : n.kind === "system" ? `${PLUG}${KIND.system}` : n.todo ? `${CHECKS}${KIND.todo}` : n.inferred ? "Command · inferred" : esc(kindName(n.kind));
+    const label = `${n.inferred ? "Inferred command" : kindName(noteKind(n))} ${spaced(n.name)}, in ${laneLabel.get(n.lane)}, slice ${spaced(M.slices[n.slice].name)}`;
+    html += `<button type="button" class="note ${esc(noteKind(n))}${n.inferred ? " inferred" : ""}${isDeclined(M, n) ? " declined" : ""}" data-id="${n.id}" data-slice="${n.slice}" tabindex="-1" aria-label="${esc(label)}" style="left:${n.x}px;top:${n.y}px;width:${NOTE_W}px;height:${NOTE_H}px"><span class="k" aria-hidden="true">${k}</span><span class="nm" aria-hidden="true">${esc(spaced(n.name))}</span></button>`;
   });
   html += `<svg width="${W}" height="${H}" viewBox="0 0 ${W} ${H}" aria-hidden="true"><defs>
     <marker id="arrow-${id}" class="m-arrow" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0,0 L10,5 L0,10 z"/></marker>
@@ -345,7 +355,9 @@ export function mountBoard(root, M, opts = {}) {
       <div><h3>Props</h3>${propsHtml(n.ev.props)}</div></div>`;
     if (n.kind === "view") {
       const hl = n.ref.touched.length ? ` <span style="text-transform:none;letter-spacing:0;font-weight:400">· highlighted: touched in ${esc(spaced(s.name))}</span>` : "";
-      return `<div class="panel"><h2><span class="kind view">Read model</span>${esc(spaced(n.name))}</h2>
+      const readers = n.todo ? M.automations.map(a => a.name).filter(a => viewSlices.some(o => o.view === n.name && o.readBy.some(r => r.kind === "automation" && r.name === a))) : [];
+      return `<div class="panel"><h2>${n.todo ? `<span class="kind todo">To-do list</span>` : `<span class="kind view">Read model</span>`}${esc(spaced(n.name))}</h2>
+      ${n.todo ? `<p style="margin:0">A read model that ${readers.length ? `the ${readers.map(a => esc(spaced(a))).join(" and ")} automation${readers.length > 1 ? "s work" : " works"}` : "an automation works"} from: each item on it is a job to do.</p>` : ""}
       <dl class="kv"><dt>Updated by</dt><dd>${slices(changes.filter(o => o.views.some(v => v.name === n.name)))}</dd>
       <dt>Read in</dt><dd>${slices(viewSlices.filter(o => o.view === n.name))}</dd></dl>
       <div><h3>Props${hl}</h3>${propsHtml(viewDef(n.name), n.ref.touched)}</div></div>`;
