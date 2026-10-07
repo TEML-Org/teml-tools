@@ -94,3 +94,9 @@ test("prop changes name what was added, removed and retyped", () => {
   assert.equal(propChanges(["free"], ["free", "floor"], "properties"), "properties added `floor`");
   assert.equal(propChanges("id name", { id: "g" }), "props changed");
 });
+
+test("diff says when a slice becomes existing", () => {
+  const doc = v => parse(`slices:\n  - Add:\n      events: [Added]\n${v}`).model;
+  assert.deepEqual(diff(doc(""), doc("      existing: true\n")).slices[0].details, ["now marked existing (already built)"]);
+  assert.deepEqual(diff(doc("      existing: true\n"), doc("")).slices[0].details, ["no longer marked existing"]);
+});

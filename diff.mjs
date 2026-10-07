@@ -57,6 +57,7 @@ function sliceDetails(b, a) {
   const d = [];
   if (b.kind !== a.kind) d.push(`now a ${a.kind} slice (was a ${b.kind} slice)`);
   if (!same(b.status, a.status)) d.push(`status: ${b.status ?? "none"} → ${a.status ?? "none"}`);
+  if (!!b.existing !== !!a.existing) d.push(a.existing ? "now marked existing (already built)" : "no longer marked existing");
   if (a.status === "Declined" && (b.status !== "Declined" || !same(b.description, a.description)))
     d.push(a.description ? `why declined: ${a.description}` : "why declined: no description given");
   else if (!same(b.description, a.description)) d.push("description changed");

@@ -149,7 +149,7 @@ function showChanges(changes) {
   if (!changes) return;
   const by = c => changes.slices.filter(s => s.change === c);
   const added = by("added").length, changed = by("changed").length, removed = by("removed").map(s => s.name);
-  const parts = [added && `${added} new`, changed && `${changed} changed`, removed.length && `${removed.length} removed (${removed.join(", ")})`].filter(Boolean);
+  const parts = [added && `${added} added`, changed && `${changed} changed`, removed.length && `${removed.length} removed (${removed.join(", ")})`].filter(Boolean);
   const other = changes.sections.length || changes.reordered ? "Other sections or the slice order changed too." : "";
   const said = parts.length ? `${parts.join(", ")}.` : other ? "" : "no changes.";
   $("compare-text").textContent = [`Compared with ${baseName}:`, said, other].filter(Boolean).join(" ");
