@@ -6,7 +6,9 @@
 //   el.source = text;   el.model = model;   // model as returned by teml-core's parse()
 //
 // Attributes: src, select (slice to show first), theme ("light" | "dark"; default follows the OS),
-// hide-problems (for a page that lists problems itself).
+// hide-problems (for a page that lists problems itself), split (the board fills the element's
+// height, with the details in a strip below it; the value is the strip's starting height in percent,
+// default 30, and dragging the bar between them resizes it, firing "teml-split" with detail { size }).
 // Read-only: problems ([{ level, code, where, message, line, col, file }]).
 // A model split across files (spec §3.2): src loads the parts its include lists from beside it.
 // For source, set el.parts = { path: text } (el.include lists the paths the source asks for).
@@ -34,7 +36,7 @@ const dedent = t => {
 };
 
 class TemlBoard extends HTMLElement {
-  static observedAttributes = ["src", "select"];
+  static observedAttributes = ["src", "select", "split"];
   #shadow; #ctl = null; #model = null; #problems = []; #source = null; #started = false; #req = 0; #stale = false; #base = null; #changes = null;
   #parts = {}; #include = []; #data = null;
 
@@ -45,6 +47,32 @@ class TemlBoard extends HTMLElement {
     this.#shadow.querySelector(".export-svg").addEventListener("click", () => this.#download("svg"));
     this.#shadow.querySelector(".export-png").addEventListener("click", () => this.#download("png"));
     this.#canExport();
+    this.#splitter();
+  }
+
+  // ---- split: drag the bar, or focus it and use the arrow keys, Home and End ----
+  #splitter() {
+    const bar = this.#shadow.querySelector(".splitter");
+    const done = () => this.dispatchEvent(new CustomEvent("teml-split", { detail: { size: this.#size } }));
+    const at = e => { const r = this.getBoundingClientRect(); return (r.bottom - e.clientY - bar.offsetHeight / 2) / r.height * 100; };
+    bar.addEventListener("pointerdown", e => { e.preventDefault(); bar.setPointerCapture(e.pointerId); bar.classList.add("dragging"); });
+    bar.addEventListener("pointermove", e => { if (bar.hasPointerCapture(e.pointerId)) this.#resize(at(e)); });
+    bar.addEventListener("lostpointercapture", () => { bar.classList.remove("dragging"); done(); });
+    bar.addEventListener("keydown", e => {
+      const to = { ArrowUp: this.#size + 5, ArrowDown: this.#size - 5, Home: 80, End: 10 }[e.key];
+      if (to === undefined) return;
+      e.preventDefault();
+      this.#resize(to);
+      done();
+    });
+  }
+  #size = 30;
+  #resize(pct) {
+    this.#size = Math.round(Math.min(80, Math.max(10, pct)));
+    this.style.setProperty("--detail-size", this.#size + "%");
+    const bar = this.#shadow.querySelector(".splitter");
+    bar.setAttribute("aria-valuenow", this.#size);
+    bar.setAttribute("aria-valuetext", `Details take ${this.#size}% of the height`);
   }
 
   toSVG() { return this.#model ? toSVG(this.#model) : null; }
@@ -104,6 +132,10 @@ class TemlBoard extends HTMLElement {
     if (old === value) return;
     if (name === "src" && this.#started && value) this.#fetch(value);
     if (name === "select") this.#ctl?.select(value);
+    if (name === "split") {
+      this.#shadow.querySelector(".splitter").hidden = value === null;
+      if (value !== null) this.#resize(Number.parseFloat(value) || 30);
+    }
   }
 
   async #fetch(url) {

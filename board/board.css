@@ -115,6 +115,20 @@
 
   @media (prefers-reduced-motion: reduce) { .note { transition: none; } }
 
+  /* split: the board fills the element's height and the details scroll in a strip below it,
+     sized by --detail-size and resized by dragging the bar between them. */
+  :host([split]) { height: 100%; min-height: 0; gap: 0; grid-template-rows: auto auto minmax(0, 1fr) auto minmax(0, var(--detail-size, 30%));
+    grid-template-areas: "bar" "problems" "board" "split" "detail"; }
+  :host([split]) .toolbar { grid-area: bar; margin-bottom: 12px; }
+  :host([split]) .problems { grid-area: problems; margin-bottom: 12px; }
+  :host([split]) .scroller { grid-area: board; max-height: none; }
+  :host([split]) .detail { grid-area: detail; overflow: auto; min-height: 0; }
+  .splitter { grid-area: split; height: 16px; cursor: row-resize; touch-action: none; display: grid; place-items: center; border-radius: 4px; }
+  .splitter::before { content: ""; width: 56px; height: 4px; border-radius: 2px; background: var(--arrow); opacity: .6; }
+  .splitter:hover::before, .splitter.dragging::before { background: var(--ink); opacity: 1; }
+  .splitter:focus-visible { outline: 2px solid var(--focus); outline-offset: -2px; }
+  .splitter:focus-visible::before { background: var(--focus); opacity: 1; }
+
   .lane.undeclared .lane-label small { color: var(--err); }
   .empty { margin: 0; padding: 32px 24px; color: var(--muted); }
   .problems { border: 1px solid var(--line); border-left: 3px solid var(--err); border-radius: 0 6px 6px 0; background: var(--surface); padding: 10px 14px; font-size: 14px; }
