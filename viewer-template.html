@@ -48,6 +48,16 @@ __CSS__
   .problems .file { font-family: var(--mono); color: var(--ink); }
   .problems .in-part button { cursor: default; }
   .board-pane { overflow: auto; padding: 16px; min-width: 0; background: var(--page); }
+  /* The source can be hidden to give the board the whole width; a slim rail brings it back. */
+  .main.collapsed { grid-template-columns: auto minmax(0, 1fr); }
+  .main.collapsed .editor { display: none; }
+  .rail { display: none; }
+  .main.collapsed .rail { all: unset; box-sizing: border-box; display: flex; flex-direction: column; align-items: center; gap: 10px; width: 36px; padding: 12px 0; cursor: pointer; border-right: 1px solid var(--line); background: var(--surface); color: var(--muted); font: 600 11px/1 var(--sans); text-transform: uppercase; letter-spacing: 0.07em; }
+  .rail:hover { color: var(--ink); background: var(--label-bg); }
+  .rail:focus-visible { outline: 2px solid var(--focus); outline-offset: -2px; }
+  .rail .label { writing-mode: vertical-rl; }
+  .rail .label .err { color: var(--err); }
+  .rail svg { flex: none; }
 
   body.dragging .app::after { content: "Drop a TEML file to open it"; position: fixed; inset: 12px; display: grid; place-items: center; border: 2px dashed var(--focus); border-radius: 12px; background: color-mix(in srgb, var(--page) 85%, transparent); font: 600 20px var(--cond); color: var(--ink); z-index: 10; pointer-events: none; }
 
@@ -56,6 +66,9 @@ __CSS__
     .main { grid-template-columns: minmax(0, 1fr); }
     .editor { height: 65vh; border-right: 0; border-bottom: 1px solid var(--line); }
     .board-pane { overflow: visible; }
+    .main.collapsed { grid-template-columns: minmax(0, 1fr); }
+    .main.collapsed .rail { width: auto; flex-direction: row; justify-content: center; padding: 10px; border-right: 0; border-bottom: 1px solid var(--line); }
+    .main.collapsed .rail .label { writing-mode: horizontal-tb; }
   }
 </style>
 <script>
@@ -66,6 +79,7 @@ __JS__
   <header class="bar">
     <div class="brand"><b>TEML Viewer</b><small><span id="docname">teml.org/v-alpha-003</span> · <a href="https://teml.org/">About TEML</a></small></div>
     <div class="controls">
+      <button type="button" class="btn" id="toggle-source" aria-controls="editor" aria-expanded="true">Hide source</button>
       <label class="sr-only" for="examples">Load an example</label>
       <select id="examples"><option value="">Examples…</option></select>
       <button type="button" class="btn" id="open">Open file…</button>
@@ -77,8 +91,9 @@ __JS__
     <p id="status" role="status"></p>
     <p id="compare" hidden><span id="compare-text"></span> <button type="button" class="link" id="stop-compare">Stop comparing</button></p>
   </header>
-  <main class="main">
-    <section class="editor" aria-label="TEML source">
+  <main class="main" id="main">
+    <button type="button" class="rail" id="rail" aria-controls="editor" title="Show the TEML source"><svg width="12" height="12" viewBox="0 0 16 16" aria-hidden="true"><path fill="currentColor" d="M5.5 2.5l6 5.5-6 5.5-1.1-1.2L9.1 8 4.4 3.7z"/></svg><span class="label">Show source<span id="rail-count"></span></span></button>
+    <section class="editor" id="editor" aria-label="TEML source">
       <div class="code">
         <pre id="gutter" aria-hidden="true">1</pre>
         <label class="sr-only" for="src">TEML source</label>
@@ -133,6 +148,7 @@ board.addEventListener("teml-load", e => {
   const count = (c, w) => c ? `${c} ${w}${c > 1 ? "s" : ""}` : "";
   const yamlBroken = problems.some(p => p.code === "YAML");
   summary.className = errors ? "err" : "";
+  $("rail-count").innerHTML = errors ? ` · <span class="err">${count(errors, "error")}</span>` : warnings ? ` · ${count(warnings, "warning")}` : "";
   summary.textContent = (problems.length ? [count(errors, "error"), count(warnings, "warning")].filter(Boolean).join(", ") : "none")
     + (yamlBroken && model ? " · the board shows the last version that parsed" : "");
   // A problem in a part names its file; the editor shows only the root, so it has nowhere to jump.
@@ -166,7 +182,19 @@ $("base-file").addEventListener("change", async e => {
 });
 $("stop-compare").addEventListener("click", () => compareWith(null));
 
+// ---- hiding the source, so the board gets the whole width; the choice is remembered ----
+function showSource(show, remember = true) {
+  $("main").classList.toggle("collapsed", !show);
+  $("toggle-source").textContent = show ? "Hide source" : "Show source";
+  $("toggle-source").setAttribute("aria-expanded", show);
+  if (remember) try { localStorage.setItem("teml-viewer-source", show ? "shown" : "hidden"); } catch { /* not remembered */ }
+}
+$("toggle-source").addEventListener("click", () => showSource($("main").classList.contains("collapsed")));
+$("rail").addEventListener("click", () => { showSource(true); src.focus({ preventScroll: true }); });
+try { if (localStorage.getItem("teml-viewer-source") === "hidden") showSource(false, false); } catch { /* shown */ }
+
 function jump(line, col) {
+  showSource(true);
   const lines = src.value.split("\n");
   const at = lines.slice(0, line - 1).reduce((a, l) => a + l.length + 1, 0) + Math.max(0, col - 1);
   src.focus({ preventScroll: true });
