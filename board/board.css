@@ -27,6 +27,9 @@
   .lane-label { position: sticky; left: 0; z-index: 4; height: 100%; display: flex; flex-direction: column; justify-content: center; gap: 2px; padding: 0 14px; background: var(--label-bg); border-right: 1px solid var(--line); box-sizing: border-box; }
   .lane-label b { font: 600 14px/1.2 var(--cond); }
   .lane-label small { font-size: 11px; color: var(--muted); text-transform: uppercase; letter-spacing: 0.06em; }
+  /* The slice headings stay at the top while the board scrolls; the corner covers the lane labels. */
+  .heads { position: sticky; top: 0; z-index: 5; background: var(--board); box-shadow: 0 1px 0 var(--line); }
+  .heads-corner { position: sticky; left: 0; z-index: 6; height: 100%; background: var(--label-bg); border-right: 1px solid var(--line); box-sizing: border-box; }
   .col-head { position: absolute; top: 0; z-index: 2; display: flex; flex-direction: column; justify-content: center; gap: 4px; padding: 0 4px; background: none; border: 0; text-align: left; color: var(--ink); cursor: pointer; border-radius: 6px; }
   .col-head .sn { font: 700 16px/1.15 var(--cond); }
   .col-head .meta { display: flex; gap: 6px; align-items: center; font-size: 11px; color: var(--muted); }
