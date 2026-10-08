@@ -3,7 +3,7 @@ import { test } from "node:test";
 import assert from "node:assert/strict";
 import fs from "fs";
 import { parse } from "../teml-core.mjs";
-import { layout, toSVG } from "../board/board.js";
+import { layout, toSVG, findSlices } from "../board/board.js";
 
 const here = f => new URL(f, import.meta.url).pathname;
 const read = f => fs.readFileSync(f, "utf8");
@@ -41,6 +41,17 @@ test("hotel: read models an automation works from are drawn as to-do lists", () 
   const svg = toSVG(parse(hotel).model);
   assert.match(svg, />TO-DO LIST</);
   assert.match(svg, />VIEW</);
+});
+
+test("find a slice: by name first, ignoring case and spaces, then by what is in it", () => {
+  const M = parse(hotel).model, names = q => findSlices(M, q).map(m => m.name);
+  assert.equal(names("book room")[0], "BookRoom");
+  // A name that starts with it, then names that contain it, then a slice holding a match.
+  assert.deepEqual(names("payment"), ["PaymentTodo", "RequestPayment", "RecordPayment", "BookRoom"]);
+  const via = findSlices(M, "room booked").find(m => m.via);
+  assert.equal(via?.via, "Event Room Booked");
+  assert.deepEqual(findSlices(M, "  "), []);
+  assert.deepEqual(findSlices(M, "zzzz"), []);
 });
 
 test("changing a slice's agg moves its events to that aggregate's lane", () => {

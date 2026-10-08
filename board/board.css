@@ -16,6 +16,16 @@
   .zoom button:hover { background: var(--label-bg); }
   .zoom button:disabled { color: var(--muted); cursor: default; background: none; }
   .tools { display: flex; flex-wrap: wrap; gap: 8px; }
+  /* Find a slice: a search box whose matches drop down below it. */
+  .find { position: relative; }
+  .find-input { font: 13px var(--sans); color: var(--ink); background: var(--surface); border: 1px solid var(--line); border-radius: 6px; padding: 6px 10px; width: 14em; box-sizing: border-box; height: 100%; }
+  .find-input:focus-visible { outline: 2px solid var(--focus); outline-offset: 1px; }
+  .find-list { position: absolute; z-index: 20; top: calc(100% + 4px); left: 0; min-width: 100%; width: max-content; max-width: 22em; margin: 0; padding: 4px; list-style: none; background: var(--surface); border: 1px solid var(--line); border-radius: 8px; box-shadow: 0 8px 24px rgba(0,0,0,.18); }
+  .find-list li { padding: 6px 8px; border-radius: 5px; cursor: pointer; font-size: 13px; display: grid; gap: 1px; }
+  .find-list li small { color: var(--muted); font-size: 11.5px; }
+  .find-list li:hover { background: var(--label-bg); }
+  .find-list li[aria-selected="true"] { background: color-mix(in srgb, var(--focus) 22%, transparent); }
+  .find-list li.none { cursor: default; color: var(--muted); background: none; }
   .export .lbl { font: 500 13px var(--sans); color: var(--muted); padding: 6px 4px 6px 10px; }
   button:focus-visible { outline: 2px solid var(--focus); outline-offset: 2px; }
 

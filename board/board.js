@@ -39,6 +39,28 @@ export function facts(M) {
 export const todoViews = M => new Set(M.slices.filter(s => s.kind === "view" && s.readBy.some(r => r.kind === "automation")).map(s => s.view));
 const noteKind = n => (n.todo ? "todo" : n.kind);
 
+// Slices matching a search, best first: names that start with it, then names that contain it,
+// then slices with a command, event, read model, screen or automation that does. Case and spaces
+// are ignored, so "book room" finds BookRoom. Each match: { index, name, via } (via: the element's
+// kind and name when the slice matched through one).
+export function findSlices(M, query, limit = 8) {
+  const norm = s => String(s).toLowerCase().replace(/[\s_-]+/g, "");
+  const q = norm(query);
+  if (!q) return [];
+  const parts = s => s.kind === "view"
+    ? [["Read model", s.view], ...s.readBy.map(r => [kindName(r.kind), r.name])]
+    : [["Command", s.command.name], ...s.events.map(e => ["Event", e.name]), ...s.views.map(v => ["Read model", v.name]),
+      ...(s.trigger ? [[kindName(s.trigger.kind), s.trigger.name]] : [])];
+  const scored = M.slices.map((s, index) => {
+    const n = norm(s.name);
+    if (n.startsWith(q)) return { index, name: s.name, rank: 0 };
+    if (n.includes(q)) return { index, name: s.name, rank: 1 };
+    const hit = parts(s).find(([, name]) => norm(name).includes(q));
+    return hit && { index, name: s.name, rank: 2, via: `${hit[0]} ${spaced(hit[1])}` };
+  }).filter(Boolean);
+  return scored.sort((a, b) => a.rank - b.rank || a.index - b.index).slice(0, limit).map(({ rank, ...m }) => m);
+}
+
 // Notes and slices are identified by slice index, so names repeated across slices stay distinct.
 export function layout(M) {
   const screenActor = new Map(M.screens.map(s => [s.name, s.actor]));
