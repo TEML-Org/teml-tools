@@ -21,6 +21,7 @@ __CSS__
   .controls select:focus-visible, textarea:focus-visible { outline: 2px solid var(--focus); outline-offset: 1px; }
   #status { font-size: 13px; color: var(--muted); min-height: 1.3em; flex-basis: 100%; }
   #status:empty { display: none; }
+  #saved.unsaved { color: var(--changed); }
   #compare { font-size: 13px; flex-basis: 100%; margin: 0; padding: 6px 10px; border-left: 3px solid var(--changed); background: var(--label-bg); border-radius: 4px; }
   #compare[hidden] { display: none; }
   #compare .link { font: inherit; color: var(--ink); background: none; border: 0; padding: 0; text-decoration: underline; text-underline-offset: 2px; cursor: pointer; }
@@ -88,12 +89,13 @@ __JS__
 
 <div class="app">
   <header class="bar">
-    <div class="brand"><b>TEML Viewer</b><small><span id="docname">teml.org/v-alpha-003</span> · <a href="https://teml.org/">About TEML</a></small></div>
+    <div class="brand"><b>TEML Viewer</b><small><span id="docname">teml.org/v-alpha-003</span><span id="saved"></span> · <a href="https://teml.org/">About TEML</a></small></div>
     <div class="controls">
       <button type="button" class="btn" id="toggle-source" aria-controls="editor" aria-expanded="true">Hide source</button>
       <label class="sr-only" for="examples">Load an example</label>
       <select id="examples"><option value="">Examples…</option></select>
       <button type="button" class="btn" id="open">Open file…</button>
+      <button type="button" class="btn" id="save" title="Save the source to a file (Ctrl+S or ⌘S)">Save</button>
       <input type="file" id="file" accept=".yaml,.yml,.teml,text/yaml,text/plain" multiple hidden>
       <button type="button" class="btn" id="compare-file" title="Mark what changed since an earlier version of this model">Compare with file…</button>
       <input type="file" id="base-file" accept=".yaml,.yml,.teml,text/yaml,text/plain" hidden>
@@ -142,10 +144,10 @@ function drawGutter() {
 }
 src.addEventListener("scroll", () => { gutter.scrollTop = src.scrollTop; });
 src.addEventListener("input", () => {
-  modified = true;
+  setModified(true);
   drawGutter();
   clearTimeout(timer);
-  timer = setTimeout(draw, 250);
+  timer = setTimeout(() => { draw(); saveDraft(); }, 250);
 });
 
 // The board keeps its last good drawing when the YAML stops parsing.
@@ -258,7 +260,7 @@ function load(text, from, base = null, parts = {}) {
   board.parts = parts;
   src.value = text.replace(/\r\n?/g, "\n");
   src.scrollTop = 0;
-  modified = false;
+  setModified(false);
   drawGutter();
   draw();
   say(from ? `Opened ${from}${partsNote()}` : "");
@@ -273,18 +275,83 @@ function partsNote() {
     ? `${loaded}. It lists ${missing.length === 1 ? "a part" : `${missing.length} parts`} that couldn't be read: ${missing.join(", ")}. Open the root file and its parts together to see the whole model.`
     : `${loaded}.`;
 }
-const keepEdits = () => !modified || confirm("Replace your edits? They aren't saved anywhere.");
+const keepEdits = () => !modified || confirm("Replace your unsaved edits? Save first to keep them in a file.");
+
+// ---- saving: Save writes back to the opened file where the browser allows it (Chrome, Edge),
+// else downloads a copy; and a draft is kept in this browser, so work carries over to the next visit ----
+let fileName = "", handle = null;
+const canWrite = "showSaveFilePicker" in window;
+// The file handle lives in IndexedDB, the only storage that can keep one between visits.
+const idb = (mode, fn) => new Promise((res, rej) => {
+  const open = indexedDB.open("teml-viewer", 1);
+  open.onupgradeneeded = () => open.result.createObjectStore("kv");
+  open.onerror = () => rej(open.error);
+  open.onsuccess = () => { const tx = open.result.transaction("kv", mode), q = fn(tx.objectStore("kv")); tx.oncomplete = () => res(q.result); tx.onerror = () => rej(tx.error); };
+});
+const keepHandle = h => idb("readwrite", s => (h ? s.put(h, "handle") : s.delete("handle"))).catch(() => {});
+const storedHandle = () => idb("readonly", s => s.get("handle")).catch(() => null);
+function setFile(name, h = null) { fileName = name ?? ""; handle = h; keepHandle(h); showSaved(); }
+function setModified(m) { modified = m; showSaved(); }
+function showSaved() {
+  const el = $("saved");
+  el.className = modified ? "unsaved" : "";
+  el.textContent = modified ? " · unsaved changes" : fileName ? ` · ${fileName}` : "";
+  document.title = `${modified ? "• " : ""}TEML Viewer`;
+}
+function saveDraft() {
+  try { localStorage.setItem("teml-viewer-draft", JSON.stringify({ text: src.value, name: fileName, parts: board.parts, unsaved: modified, at: Date.now() })); }
+  catch { /* not kept: storage is off or full */ }
+}
+// Opening a link keeps an unsaved draft from the last visit until the new model is edited.
+const draftNote = () => { const d = readDraft(); return d?.unsaved ? ` Your unsaved draft${d.name ? ` of ${d.name}` : ""} from your last visit is kept until you edit this model.` : ""; };
+function readDraft() { try { return JSON.parse(localStorage.getItem("teml-viewer-draft")); } catch { return null; } }
+const suggestName = () => fileName || `${String(board.model?.metadata?.name ?? "model").toLowerCase().replace(/[^a-z0-9]+/g, "-").replace(/^-|-$/g, "") || "model"}.teml.yaml`;
+async function save() {
+  const name = suggestName(), partsKept = board.include.length ? " Its parts weren't changed." : "";
+  if (canWrite) {
+    try {
+      // A file opened in an earlier visit needs permission again before it can be written.
+      if (handle && (await handle.queryPermission({ mode: "readwrite" })) !== "granted"
+        && (await handle.requestPermission({ mode: "readwrite" })) !== "granted") handle = null;
+      if (!handle) {
+        const h = await showSaveFilePicker({ suggestedName: name, types: [{ description: "TEML file", accept: { "text/yaml": [".yaml", ".yml"] } }] });
+        setFile(h.name, h);
+      }
+      const w = await handle.createWritable();
+      await w.write(src.value);
+      await w.close();
+    } catch (e) { return e.name === "AbortError" ? undefined : say(`Couldn't save: ${e.message}`); }
+    setModified(false); saveDraft();
+    return say(`Saved ${handle.name}.${partsKept}`);
+  }
+  const a = document.createElement("a");
+  a.href = URL.createObjectURL(new Blob([src.value], { type: "text/yaml" }));
+  a.download = name;
+  a.click();
+  setTimeout(() => URL.revokeObjectURL(a.href), 1000);
+  setFile(name); setModified(false); saveDraft();
+  say(`Downloaded ${name}. This browser can't write over the file you opened, so the copy is in your Downloads folder.${partsKept}`);
+}
+$("save").addEventListener("click", save);
+addEventListener("keydown", e => { if ((e.metaKey || e.ctrlKey) && !e.altKey && e.key.toLowerCase() === "s") { e.preventDefault(); save(); } });
 
 // ---- ways in: examples, a file, drag and drop, ?src=<url>, and a share link (#m=…) ----
 examples.addEventListener("change", () => {
   const ex = D.examples.find(e => e.key === examples.value);
-  if (ex && keepEdits()) load(ex.source, ex.file, null, ex.parts);
+  if (ex && keepEdits()) { load(ex.source, ex.file, null, ex.parts); setFile(""); saveDraft(); }
   examples.value = "";
 });
-$("open").addEventListener("click", () => $("file").click());
+// Chrome and Edge hand back the files themselves, so Save can write to the one opened.
+$("open").addEventListener("click", async () => {
+  if (!("showOpenFilePicker" in window)) return $("file").click();
+  let hs;
+  try { hs = await showOpenFilePicker({ multiple: true, types: [{ description: "TEML file", accept: { "text/yaml": [".yaml", ".yml", ".teml"] } }] }); }
+  catch { return; }
+  openFiles(await Promise.all(hs.map(h => h.getFile())), hs);
+});
 // Several files open as one model split across files: the one with include is the root, and the
 // others are its parts, matched by file name, since a file picker doesn't give their folders.
-async function openFiles(list) {
+async function openFiles(list, handles = []) {
   const files = [...(list ?? [])];
   if (!files.length || !keepEdits()) return;
   let read;
@@ -292,16 +359,23 @@ async function openFiles(list) {
   catch { return say(`Couldn't read ${files.map(f => f.name).join(", ")}.`); }
   const root = read.find(f => /^include\s*:/m.test(f.text)) ?? read[0];
   load(root.text, root.name);
+  setFile(root.name, handles.find(h => h?.name === root.name) ?? null);
   const parts = {};
   for (const p of board.include) { const f = read.find(f => f !== root && f.name === p.split("/").pop()); if (f) parts[p] = f.text; }
   if (Object.keys(parts).length) { board.parts = parts; say(`Opened ${root.name}${partsNote()}`); }
+  saveDraft();
 }
 $("file").addEventListener("change", e => { openFiles(e.target.files); e.target.value = ""; });
 let depth = 0;
 addEventListener("dragenter", e => { if (e.dataTransfer?.types.includes("Files")) { depth++; document.body.classList.add("dragging"); } });
 addEventListener("dragleave", () => { if (--depth <= 0) { depth = 0; document.body.classList.remove("dragging"); } });
 addEventListener("dragover", e => e.preventDefault());
-addEventListener("drop", e => { e.preventDefault(); depth = 0; document.body.classList.remove("dragging"); openFiles(e.dataTransfer?.files); });
+addEventListener("drop", async e => {
+  e.preventDefault(); depth = 0; document.body.classList.remove("dragging");
+  // Handles must be asked for before the drop event ends.
+  const files = e.dataTransfer?.files, hs = [...(e.dataTransfer?.items ?? [])].filter(i => i.kind === "file").map(i => i.getAsFileSystemHandle?.());
+  openFiles(files, (await Promise.all(hs.map(p => p?.catch(() => null)))).filter(h => h?.kind === "file"));
+});
 
 // A share link carries the whole model, compressed, in the URL hash, so it never reaches a server.
 const toB64 = bytes => btoa(Array.from(bytes, b => String.fromCharCode(b)).join("")).replace(/\+/g, "-").replace(/\//g, "_").replace(/=+$/, "");
@@ -315,7 +389,6 @@ $("share").addEventListener("click", async () => {
   const merged = board.include.length > 0;
   const url = `${location.origin}${location.pathname}#m=${await pack(merged ? board.mergedSource : src.value)}${baseText !== null ? `&b=${await pack(baseText)}` : ""}`;
   history.replaceState(null, "", url);
-  modified = false;
   const holds = merged ? "It holds the whole model, its parts merged into one document" : "It holds the whole model";
   say(`The share link is in the address bar. ${holds}, so later edits need a new link.`);
   try { await navigator.clipboard.writeText(url); say(`Link copied (${(url.length / 1024).toFixed(1)} KB). ${holds}, so later edits need a new link.`); }
@@ -325,7 +398,7 @@ $("share").addEventListener("click", async () => {
 async function fromLocation() {
   const m = location.hash.match(/^#m=([\w-]*)(?:&b=([\w-]*))?$/);
   if (m) {
-    try { return load(await unpack(m[1]), "a shared link", m[2] === undefined ? null : await unpack(m[2])); }
+    try { load(await unpack(m[1]), "a shared link", m[2] === undefined ? null : await unpack(m[2])); return say(status.textContent + draftNote()); }
     catch { say("That share link is damaged, so the hotel example is shown instead."); }
   }
   const url = new URLSearchParams(location.search).get("src");
@@ -336,16 +409,24 @@ async function fromLocation() {
       const name = url.split("/").pop() || url;
       load(await res.text(), name);
       // Parts are fetched from beside the root (spec §3.2).
-      if (!board.include.length) return;
+      if (!board.include.length) return say(status.textContent + draftNote());
       const parts = {}, at = new URL(url, location.href);
       await Promise.all(board.include.map(async p => {
         try { const r = await fetch(new URL(p, at)); if (r.ok) parts[p] = await r.text(); } catch { /* reported as missing */ }
       }));
       board.parts = parts;
-      return say(`Opened ${name}${partsNote()}`);
+      return say(`Opened ${name}${partsNote()}${draftNote()}`);
     } catch (e) { say(`Couldn't load ${url} (${e.message}). That server may not allow other sites to read it. The hotel example is shown instead.`); }
   }
-  const msg = status.textContent;
+  const msg = status.textContent, draft = readDraft();
+  // Otherwise carry on from the last visit, with the file it was saved to.
+  if (draft?.text && !msg) {
+    load(draft.text, null, null, draft.parts ?? {});
+    setFile(draft.name, (await storedHandle()) ?? null);
+    setModified(!!draft.unsaved);
+    const when = new Date(draft.at).toLocaleString(undefined, { dateStyle: "medium", timeStyle: "short" });
+    return say(`Carried on from your last visit (${when})${draft.name ? `: ${draft.name}` : ""}${draft.unsaved ? ", with unsaved changes" : ""}.`);
+  }
   load(D.examples.find(e => e.key === "hotel").source);
   say(msg);
 }
