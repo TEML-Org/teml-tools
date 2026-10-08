@@ -244,7 +244,8 @@ export function mountBoard(root, M, opts = {}) {
 
   // ---- render ----
   board.style.width = W + "px"; board.style.height = H + "px";
-  let html = "";
+  // The slice headings sit in a strip that stays at the top while the board scrolls down.
+  let html = "", head = `<div class="heads-corner" style="width:${LABEL_W}px"></div>`;
   lanes.forEach(l => {
     html += `<div class="lane${l.undeclared ? " undeclared" : ""}" style="top:${l.y}px;height:${l.h}px;width:${W}px"><div class="lane-label" style="width:${LABEL_W}px"><b>${esc(l.label)}</b>${l.sub ? `<small>${esc(l.sub)}</small>` : ""}</div></div>`;
   });
@@ -254,16 +255,16 @@ export function mountBoard(root, M, opts = {}) {
   const origin = s => !marked ? "" : s.existing ? `<span class="chip existing">Existing</span>` : `<span class="chip new">New</span>`;
   M.slices.forEach((s, i) => {
     const x = LABEL_W + i * COL_W, ch = changeOf.get(s.name);
-    if (i > 0) html += `<div class="divider" style="left:${x}px;height:${H}px"></div>`;
-    if (ch) html += `<div class="col-bar ${ch.change}" style="left:${x + 1}px;width:${COL_W - 2}px"></div>`;
+    if (i > 0) { html += `<div class="divider" style="left:${x}px;height:${H}px"></div>`; head += `<div class="divider" style="left:${x}px;height:${headH}px"></div>`; }
+    if (ch) head += `<div class="col-bar ${ch.change}" style="left:${x + 1}px;width:${COL_W - 2}px"></div>`;
     const status = s.status === "InDev" ? "In dev" : s.status;
     const st = s.status ? `<span class="chip ${["Completed", "InDev", "Declined"].includes(s.status) ? s.status : "other"}">${esc(status)}</span>` : "";
     const nSpecs = s.specs.length ? `${s.specs.length} spec${s.specs.length > 1 ? "s" : ""}` : "";
     const kind = s.kind !== "view" ? "" : todoNames.has(s.view) ? `<span class="viewtag todo">To-do list</span>` : `<span class="viewtag">View</span>`;
     const chg = ch ? `<span class="chip ${ch.change}">${ch.change === "added" ? "Added" : "Changed"}</span>` : "";
     const label = [`${s.kind === "view" ? "View slice" : "Slice"} ${spaced(s.name)}`, marked && (s.existing ? "existing" : "new"), ch && ch.change, status, nSpecs].filter(Boolean).join(", ");
-    if (s.meta.length) html += `<dl class="slice-meta" style="left:${x + 22}px;top:${HEAD_H - 2}px;width:${COL_W - 44}px">${s.meta.map(m => `<dt>${esc(m.key)}</dt><dd title="${esc(m.value)}">${metaValue(m.value)}</dd>`).join("")}</dl>`;
-    html += `<button type="button" class="col-head${s.status === "Declined" ? " declined" : ""}" data-id="slice:${i}" tabindex="-1" aria-label="${esc(label)}" style="left:${x + 18}px;width:${COL_W - 36}px;height:${HEAD_H}px"><span class="sn">${esc(spaced(s.name))}</span><span class="meta">${kind}${chg}${origin(s)}${st}${nSpecs ? `<span>${nSpecs}</span>` : ""}</span></button>`;
+    if (s.meta.length) head += `<dl class="slice-meta" style="left:${x + 22}px;top:${HEAD_H - 2}px;width:${COL_W - 44}px">${s.meta.map(m => `<dt>${esc(m.key)}</dt><dd title="${esc(m.value)}">${metaValue(m.value)}</dd>`).join("")}</dl>`;
+    head += `<button type="button" class="col-head${s.status === "Declined" ? " declined" : ""}" data-id="slice:${i}" tabindex="-1" aria-label="${esc(label)}" style="left:${x + 18}px;width:${COL_W - 36}px;height:${HEAD_H}px"><span class="sn">${esc(spaced(s.name))}</span><span class="meta">${kind}${chg}${origin(s)}${st}${nSpecs ? `<span>${nSpecs}</span>` : ""}</span></button>`;
   });
   notes.forEach(n => {
     const k = n.kind === "automation" ? `${GEAR}${KIND.automation}` : n.kind === "system" ? `${PLUG}${KIND.system}` : n.todo ? `${CHECKS}${KIND.todo}` : n.inferred ? "Command · inferred" : esc(kindName(n.kind));
@@ -274,12 +275,16 @@ export function mountBoard(root, M, opts = {}) {
     <marker id="arrow-${id}" class="m-arrow" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0,0 L10,5 L0,10 z"/></marker>
     <marker id="arrowHot-${id}" class="m-hot" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0,0 L10,5 L0,10 z"/></marker></defs>
     ${edges.map((e, i) => `<path class="edge${isDeclined(M, e.a) ? " declined" : ""}" data-e="${i}" d="${path(e)}" marker-end="url(#arrow-${id})"/>`).join("")}</svg>`;
-  board.innerHTML = html;
+  board.innerHTML = `<div class="heads" style="width:${W}px;height:${headH}px">${head}</div>` + html;
 
   // ---- zoom ----
   let zoom = 0.8;
   const zv = root.querySelector(".zoom output");
-  const setZoom = z => { zoom = Math.min(1.5, Math.max(0.3, Math.round(z * 100) / 100)); board.style.zoom = zoom; if (zv) zv.textContent = Math.round(zoom * 100) + "%"; };
+  const setZoom = z => { zoom = Math.min(1.5, Math.max(0.3, Math.round(z * 100) / 100)); board.style.zoom = zoom;
+    // Keep a sticky (or scrolled-to) sticky clear of the frozen headings and lane labels.
+    const sc = root.querySelector(".scroller");
+    sc.style.scrollPaddingTop = headH * zoom + "px"; sc.style.scrollPaddingLeft = LABEL_W * zoom + "px";
+    if (zv) zv.textContent = Math.round(zoom * 100) + "%"; };
   root.querySelector(".zoom-in")?.addEventListener("click", () => setZoom(zoom + 0.1), on);
   root.querySelector(".zoom-out")?.addEventListener("click", () => setZoom(zoom - 0.1), on);
   root.querySelector(".zoom-fit")?.addEventListener("click", () => setZoom((root.querySelector(".scroller").clientWidth - 2) / W), on);
