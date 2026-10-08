@@ -8,7 +8,9 @@
 // Attributes: src, select (slice to show first), theme ("light" | "dark"; default follows the OS),
 // hide-problems (for a page that lists problems itself), split (the board fills the element's
 // height, with the details in a strip below it; the value is the strip's starting height in percent,
-// default 30, and dragging the bar between them resizes it, firing "teml-split" with detail { size }).
+// default 30, and dragging the bar between them resizes it), hide-details (with split: folds the details
+// away; the toolbar's Hide details button and the Show details bar toggle it). After a resize or a
+// toggle the element fires "teml-split" with detail { size, hidden }.
 // Read-only: problems ([{ level, code, where, message, line, col, file }]).
 // A model split across files (spec §3.2): src loads the parts its include lists from beside it.
 // For source, set el.parts = { path: text } (el.include lists the paths the source asks for).
@@ -36,7 +38,7 @@ const dedent = t => {
 };
 
 class TemlBoard extends HTMLElement {
-  static observedAttributes = ["src", "select", "split"];
+  static observedAttributes = ["src", "select", "split", "hide-details"];
   #shadow; #ctl = null; #model = null; #problems = []; #source = null; #started = false; #req = 0; #stale = false; #base = null; #changes = null;
   #parts = {}; #include = []; #data = null;
 
@@ -53,7 +55,10 @@ class TemlBoard extends HTMLElement {
   // ---- split: drag the bar, or focus it and use the arrow keys, Home and End ----
   #splitter() {
     const bar = this.#shadow.querySelector(".splitter");
-    const done = () => this.dispatchEvent(new CustomEvent("teml-split", { detail: { size: this.#size } }));
+    const done = () => this.dispatchEvent(new CustomEvent("teml-split", { detail: { size: this.#size, hidden: this.hasAttribute("hide-details") } }));
+    const toggle = hide => { this.toggleAttribute("hide-details", hide); done(); };
+    this.#shadow.querySelector(".details-toggle").addEventListener("click", () => toggle(!this.hasAttribute("hide-details")));
+    this.#shadow.querySelector(".details-rail").addEventListener("click", () => toggle(false));
     const at = e => { const r = this.getBoundingClientRect(); return (r.bottom - e.clientY - bar.offsetHeight / 2) / r.height * 100; };
     bar.addEventListener("pointerdown", e => { e.preventDefault(); bar.setPointerCapture(e.pointerId); bar.classList.add("dragging"); });
     bar.addEventListener("pointermove", e => { if (bar.hasPointerCapture(e.pointerId)) this.#resize(at(e)); });
@@ -67,6 +72,14 @@ class TemlBoard extends HTMLElement {
     });
   }
   #size = 30;
+  #syncDetails() {
+    const split = this.hasAttribute("split"), hidden = split && this.hasAttribute("hide-details"), q = s => this.#shadow.querySelector(s);
+    q(".details-group").hidden = !split;
+    q(".splitter").hidden = !split || hidden;
+    q(".details-rail").hidden = !hidden;
+    q(".details-toggle").textContent = hidden ? "Show details" : "Hide details";
+    q(".details-toggle").setAttribute("aria-expanded", !hidden);
+  }
   #resize(pct) {
     this.#size = Math.round(Math.min(80, Math.max(10, pct)));
     this.style.setProperty("--detail-size", this.#size + "%");
@@ -133,9 +146,9 @@ class TemlBoard extends HTMLElement {
     if (name === "src" && this.#started && value) this.#fetch(value);
     if (name === "select") this.#ctl?.select(value);
     if (name === "split") {
-      this.#shadow.querySelector(".splitter").hidden = value === null;
       if (value !== null) this.#resize(Number.parseFloat(value) || 30);
     }
+    if (name === "split" || name === "hide-details") this.#syncDetails();
   }
 
   async #fetch(url) {

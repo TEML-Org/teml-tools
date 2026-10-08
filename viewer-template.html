@@ -25,7 +25,7 @@ __CSS__
   #compare[hidden] { display: none; }
   #compare .link { font: inherit; color: var(--ink); background: none; border: 0; padding: 0; text-decoration: underline; text-underline-offset: 2px; cursor: pointer; }
 
-  .main { display: grid; grid-template-columns: minmax(300px, 38%) minmax(0, 1fr); min-height: 0; }
+  .main { display: grid; grid-template-columns: minmax(240px, var(--source-w, 38%)) auto minmax(0, 1fr); min-height: 0; }
   .editor { display: grid; grid-template-rows: minmax(0, 1fr) auto; min-height: 0; border-right: 1px solid var(--line); background: var(--surface); }
   .code { display: grid; grid-template-columns: auto minmax(0, 1fr); min-height: 0; }
   .code pre, .code textarea { margin: 0; font: 13px/20px var(--mono); padding: 12px 0; tab-size: 2; }
@@ -52,7 +52,14 @@ __CSS__
   #board { height: 100%; }
   /* The source can be hidden to give the board the whole width; a slim rail brings it back. */
   .main.collapsed { grid-template-columns: auto minmax(0, 1fr); }
-  .main.collapsed .editor { display: none; }
+  .main.collapsed .editor, .main.collapsed .vsplit { display: none; }
+  /* The bar between the source and the board sets the source's width. */
+  .vsplit { position: relative; width: 8px; margin-left: -4px; margin-right: -4px; z-index: 1; cursor: col-resize; touch-action: none; display: grid; place-items: center; }
+  .vsplit::before { content: ""; width: 4px; height: 56px; border-radius: 2px; background: var(--arrow); opacity: .6; }
+  .vsplit:hover::before, .vsplit.dragging::before { background: var(--ink); opacity: 1; }
+  .vsplit:focus-visible { outline: 2px solid var(--focus); outline-offset: -2px; }
+  .vsplit:focus-visible::before { background: var(--focus); opacity: 1; }
+  body.resizing { cursor: col-resize; user-select: none; }
   .rail { display: none; }
   .main.collapsed .rail { all: unset; box-sizing: border-box; display: flex; flex-direction: column; align-items: center; gap: 10px; width: 36px; padding: 12px 0; cursor: pointer; border-right: 1px solid var(--line); background: var(--surface); color: var(--muted); font: 600 11px/1 var(--sans); text-transform: uppercase; letter-spacing: 0.07em; }
   .rail:hover { color: var(--ink); background: var(--label-bg); }
@@ -70,6 +77,7 @@ __CSS__
     .board-pane { overflow: visible; }
     #board { height: 90vh; }
     .main.collapsed { grid-template-columns: minmax(0, 1fr); }
+    .vsplit { display: none; }
     .main.collapsed .rail { width: auto; flex-direction: row; justify-content: center; padding: 10px; border-right: 0; border-bottom: 1px solid var(--line); }
     .main.collapsed .rail .label { writing-mode: horizontal-tb; }
   }
@@ -107,6 +115,7 @@ __JS__
         <ul id="problems"></ul>
       </section>
     </section>
+    <div class="vsplit" id="vsplit" role="separator" aria-orientation="vertical" aria-controls="editor" aria-label="Resize the source" aria-valuemin="20" aria-valuemax="70" tabindex="0"></div>
     <section class="board-pane" aria-label="Board">
       <teml-board id="board" hide-problems split="30"></teml-board>
     </section>
@@ -196,9 +205,40 @@ $("toggle-source").addEventListener("click", () => showSource($("main").classLis
 $("rail").addEventListener("click", () => { showSource(true); src.focus({ preventScroll: true }); });
 try { if (localStorage.getItem("teml-viewer-source") === "hidden") showSource(false, false); } catch { /* shown */ }
 
-// The details' height, as last dragged.
-try { const h = localStorage.getItem("teml-viewer-detail"); if (h) board.setAttribute("split", h); } catch { /* 30% */ }
-board.addEventListener("teml-split", e => { try { localStorage.setItem("teml-viewer-detail", e.detail.size); } catch { /* not remembered */ } });
+// The source's width: drag the bar beside it, or focus it and use the arrow keys, Home and End.
+const vsplit = $("vsplit");
+let sourceW = 38;
+function sourceWidth(pct, remember) {
+  sourceW = Math.round(Math.min(70, Math.max(20, pct)));
+  $("main").style.setProperty("--source-w", sourceW + "%");
+  vsplit.setAttribute("aria-valuenow", sourceW);
+  vsplit.setAttribute("aria-valuetext", `The source takes ${sourceW}% of the width`);
+  if (remember) try { localStorage.setItem("teml-viewer-source-width", sourceW); } catch { /* not remembered */ }
+}
+vsplit.addEventListener("pointerdown", e => { e.preventDefault(); vsplit.setPointerCapture(e.pointerId); vsplit.classList.add("dragging"); document.body.classList.add("resizing"); });
+vsplit.addEventListener("pointermove", e => {
+  if (!vsplit.hasPointerCapture(e.pointerId)) return;
+  const r = $("main").getBoundingClientRect();
+  sourceWidth((e.clientX - r.left) / r.width * 100, false);
+});
+vsplit.addEventListener("lostpointercapture", () => { vsplit.classList.remove("dragging"); document.body.classList.remove("resizing"); sourceWidth(sourceW, true); });
+vsplit.addEventListener("keydown", e => {
+  const to = { ArrowLeft: sourceW - 5, ArrowRight: sourceW + 5, Home: 20, End: 70 }[e.key];
+  if (to === undefined) return;
+  e.preventDefault();
+  sourceWidth(to, true);
+});
+try { sourceWidth(Number.parseFloat(localStorage.getItem("teml-viewer-source-width")) || 38, false); } catch { sourceWidth(38, false); }
+
+// The details' height, as last dragged, and whether they are hidden.
+try {
+  const h = localStorage.getItem("teml-viewer-detail");
+  if (h) board.setAttribute("split", h);
+  if (localStorage.getItem("teml-viewer-details") === "hidden") board.setAttribute("hide-details", "");
+} catch { /* 30%, shown */ }
+board.addEventListener("teml-split", e => {
+  try { localStorage.setItem("teml-viewer-detail", e.detail.size); localStorage.setItem("teml-viewer-details", e.detail.hidden ? "hidden" : "shown"); } catch { /* not remembered */ }
+});
 
 function jump(line, col) {
   showSource(true);
