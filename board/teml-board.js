@@ -17,13 +17,15 @@
 // el.mergedSource is the model as one document: the source, or with parts, everything merged.
 // el.base = text: an earlier version of the model. The board then marks the slices added or
 // changed since it, and the slice panel lists what changed; set it to null to stop comparing.
+// The toolbar's Find a slice box lists slices matching what is typed (by name, or by a command,
+// event, read model, screen or automation in them) and brings the chosen one into view.
 // Export: toSVG() returns the board as SVG text; toPNG() resolves to a PNG Blob. The toolbar's
 // SVG and PNG buttons download them. Exports use the light colours whatever the theme.
 // Event: "teml-load", detail { model, problems, changes }, after every load; changes is the
 // diff() result from diff.mjs when a base is set, else null. When the YAML doesn't
 // parse, the last good board stays and only the problem list changes.
 import { parse, mergedText } from "../teml-core.mjs";
-import { mountBoard, toSVG } from "./board.js";
+import { mountBoard, toSVG, findSlices } from "./board.js";
 import { diff } from "../diff.mjs";
 import tokens from "./tokens.css";
 import css from "./board.css";
@@ -50,6 +52,52 @@ class TemlBoard extends HTMLElement {
     this.#shadow.querySelector(".export-png").addEventListener("click", () => this.#download("png"));
     this.#canExport();
     this.#splitter();
+    this.#finder();
+  }
+
+  // ---- find a slice: type to list matches; arrow keys and Enter, or a click, show one ----
+  #finder() {
+    const input = this.#shadow.querySelector(".find-input"), list = this.#shadow.querySelector(".find-list");
+    const esc2 = s => esc(String(s).replace(/([a-z])([A-Z])/g, "$1 $2"));
+    let matches = [], at = 0;
+    const close = () => { list.hidden = true; input.setAttribute("aria-expanded", "false"); input.removeAttribute("aria-activedescendant"); };
+    const mark = () => list.querySelectorAll("li[data-i]").forEach((li, i) => {
+      li.setAttribute("aria-selected", i === at);
+      if (i === at) { input.setAttribute("aria-activedescendant", li.id); li.scrollIntoView({ block: "nearest" }); }
+    });
+    const show = () => {
+      matches = this.#model ? findSlices(this.#model, input.value) : [];
+      at = 0;
+      if (!input.value.trim()) return close();
+      list.innerHTML = matches.length
+        ? matches.map((m, i) => `<li role="option" id="find-${i}" data-i="${i}">${esc2(m.name)}${m.via ? `<small>${esc(m.via)}</small>` : ""}</li>`).join("")
+        : `<li class="none" role="option" aria-disabled="true">No slice matches</li>`;
+      list.hidden = false;
+      input.setAttribute("aria-expanded", "true");
+      mark();
+    };
+    const pick = i => {
+      const m = matches[i];
+      if (!m) return;
+      this.#ctl?.select(m.name);
+      input.value = "";
+      close();
+    };
+    input.addEventListener("input", show);
+    input.addEventListener("focus", () => { if (input.value.trim()) show(); });
+    input.addEventListener("keydown", e => {
+      if (e.key === "ArrowDown" || e.key === "ArrowUp") {
+        if (list.hidden) show();
+        if (matches.length) at = (at + (e.key === "ArrowDown" ? 1 : -1) + matches.length) % matches.length;
+        mark();
+      } else if (e.key === "Enter") pick(at);
+      else if (e.key === "Escape") { if (list.hidden) input.value = ""; close(); }
+      else return;
+      e.preventDefault();
+    });
+    // mousedown, so the pick happens before the input loses focus and closes the list.
+    list.addEventListener("mousedown", e => { const li = e.target.closest("li[data-i]"); if (li) { e.preventDefault(); pick(+li.dataset.i); } });
+    input.addEventListener("blur", close);
   }
 
   // ---- split: drag the bar, or focus it and use the arrow keys, Home and End ----
