@@ -127,6 +127,12 @@
   .splitter::before { content: ""; width: 56px; height: 4px; border-radius: 2px; background: var(--arrow); opacity: .6; }
   .splitter:hover::before, .splitter.dragging::before { background: var(--ink); opacity: 1; }
   .splitter:focus-visible { outline: 2px solid var(--focus); outline-offset: -2px; }
+  /* hide-details: the strip folds to a slim bar that brings it back. */
+  :host([split][hide-details]) { grid-template-rows: auto auto minmax(0, 1fr) auto 0; }
+  :host([split][hide-details]) .detail { display: none; }
+  .details-rail { all: unset; box-sizing: border-box; grid-area: split; display: flex; align-items: center; justify-content: center; gap: 8px; margin-top: 8px; padding: 8px; border: 1px solid var(--line); border-radius: 8px; background: var(--surface); color: var(--muted); font: 600 11px/1 var(--sans); text-transform: uppercase; letter-spacing: 0.07em; cursor: pointer; }
+  .details-rail:hover { color: var(--ink); background: var(--label-bg); }
+  .details-rail:focus-visible { outline: 2px solid var(--focus); outline-offset: -2px; }
   .splitter:focus-visible::before { background: var(--focus); opacity: 1; }
 
   .lane.undeclared .lane-label small { color: var(--err); }
