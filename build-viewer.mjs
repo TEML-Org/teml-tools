@@ -2,6 +2,7 @@
 // examples built in. Usage: node build-viewer.mjs [out/viewer/index.html]
 import fs from "fs";
 import path from "path";
+import { buildSync } from "esbuild";
 import { page } from "./page.mjs";
 import { parse } from "./teml-core.mjs";
 const ex = f => new URL("./spec/Examples/" + f, import.meta.url).pathname;
@@ -23,5 +24,11 @@ for (const e of EXAMPLES) {
 }
 const out = process.argv[2] ?? "out/viewer/index.html";
 fs.mkdirSync(path.dirname(out), { recursive: true });
-fs.writeFileSync(out, page("viewer-template.html", { DATA: { examples: EXAMPLES } }));
+// The editor's syntax colours (highlight.mjs), as the global TemlHighlight.
+const { outputFiles: [hl] } = buildSync({
+  entryPoints: [new URL("./highlight.mjs", import.meta.url).pathname], bundle: true, format: "iife",
+  globalName: "TemlHighlight", minify: true, target: "es2022", write: false, legalComments: "none",
+});
+const HIGHLIGHT = hl.text.replace(/<\/(script)/gi, "<\\/$1");
+fs.writeFileSync(out, page("viewer-template.html", { HIGHLIGHT, DATA: { examples: EXAMPLES } }));
 console.log("wrote", out, fs.statSync(out).size, "bytes");
