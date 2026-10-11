@@ -54,6 +54,11 @@ test("find a slice: by name first, ignoring case and spaces, then by what is in 
   assert.deepEqual(findSlices(M, "zzzz"), []);
 });
 
+test("find a slice: by a meta value, such as a story number or an epic", () => {
+  const M = parse(hotel).model;
+  assert.deepEqual(findSlices(M, "hotel-12"), [{ index: M.slices.findIndex(s => s.name === "BookRoom"), name: "BookRoom", via: "Story HOTEL-12" }]);
+});
+
 test("changing a slice's agg moves its events to that aggregate's lane", () => {
   assert.equal(laneOf(layout(parse(hotel).model), "evt", "RoomCleaned"), "agg:RoomAgg");
   const moved = hotel.replace(/(MarkRoomCleaned:[\s\S]*?agg: )RoomAgg/, "$1BookingAgg");
