@@ -61,8 +61,9 @@
   /* Changes against a base version (<teml-board>.base): a chip and a bar over the column. */
   .chip.added { border: 1px solid var(--added); color: var(--added); }
   .chip.changed { border: 1px solid var(--changed); color: var(--changed); }
+  .chip.removed { border: 1px solid var(--err); color: var(--err); }
   .col-bar { position: absolute; top: 0; height: 4px; z-index: 1; }
-  .col-bar.added { background: var(--added); } .col-bar.changed { background: var(--changed); }
+  .col-bar.added { background: var(--added); } .col-bar.changed { background: var(--changed); } .col-bar.removed { background: var(--err); }
   .changes { margin: 0; padding-left: 18px; } .changes li { margin: 2px 0; }
   /* Slice metadata (§12.7) under each heading: key, then value, one row each; long values end in "…". */
   .slice-meta { position: absolute; z-index: 2; margin: 0; display: grid; grid-template-columns: max-content minmax(0, 1fr); column-gap: 10px; font-size: 11px; line-height: 16px; }

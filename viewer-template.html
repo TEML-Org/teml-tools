@@ -24,6 +24,7 @@ __CSS__
   #saved.unsaved { color: var(--changed); }
   #compare { font-size: 13px; flex-basis: 100%; margin: 0; padding: 6px 10px; border-left: 3px solid var(--changed); background: var(--label-bg); border-radius: 4px; }
   #compare[hidden] { display: none; }
+  #compare select { font: inherit; color: var(--ink); background: var(--page); border: 1px solid var(--line); border-radius: 4px; padding: 1px 4px; margin: 0 2px; }
   #compare .link { font: inherit; color: var(--ink); background: none; border: 0; padding: 0; text-decoration: underline; text-underline-offset: 2px; cursor: pointer; }
 
   .main { display: grid; grid-template-columns: minmax(240px, var(--source-w, 38%)) auto minmax(0, 1fr); min-height: 0; }
@@ -102,7 +103,7 @@ __JS__
       <button type="button" class="btn" id="share">Copy share link</button>
     </div>
     <p id="status" role="status"></p>
-    <p id="compare" hidden><span id="compare-text"></span> <button type="button" class="link" id="stop-compare">Stop comparing</button></p>
+    <p id="compare" hidden><span id="compare-text"></span> <label class="sr-only" for="other-when">The other version comes</label><select id="other-when"><option value="before">Other is before yours</option><option value="after">Other is after yours</option></select> <span id="compare-counts"></span> <button type="button" class="link" id="stop-compare">Stop comparing</button></p>
   </header>
   <main class="main" id="main">
     <button type="button" class="rail" id="rail" aria-controls="editor" title="Show the TEML source"><svg width="12" height="12" viewBox="0 0 16 16" aria-hidden="true"><path fill="currentColor" d="M5.5 2.5l6 5.5-6 5.5-1.1-1.2L9.1 8 4.4 3.7z"/></svg><span class="label">Show source<span id="rail-count"></span></span></button>
@@ -173,25 +174,34 @@ board.addEventListener("teml-load", e => {
   showChanges(e.detail.changes);
 });
 
-// ---- comparing with a base version (a link from teml diff carries it as &b=) ----
+// ---- comparing Yours (the editor's model) with Other (a chosen file, or a link's &b=) ----
+// Other may come before or after Yours; the counts are what the later of the two does.
+let shown = null;
 function showChanges(changes) {
+  shown = changes;
   $("compare").hidden = !changes;
   if (!changes) return;
+  const after = board.baseAfter, name = (who, f) => f ? `${who} (${f})` : who;
+  $("compare-text").textContent = `Comparing ${name("Yours", fileName)} with ${name("Other", baseName)}.`;
+  $("other-when").value = after ? "after" : "before";
   const by = c => changes.slices.filter(s => s.change === c);
-  const added = by("added").length, changed = by("changed").length, removed = by("removed").map(s => s.name);
-  const parts = [added && `${added} added`, changed && `${changed} changed`, removed.length && `${removed.length} removed (${removed.join(", ")})`].filter(Boolean);
+  const added = by("added").map(s => s.name), changed = by("changed").length, removed = by("removed").map(s => s.name);
+  // The later version's new slices are on the board when it is Yours; when it is Other, they are named.
+  const adds = added.length && (after ? `adds ${added.length} (${added.join(", ")})` : `adds ${added.length}`);
+  const parts = [adds, changed && `changes ${changed}`, removed.length && `removes ${removed.length} (${removed.join(", ")})`].filter(Boolean);
+  const list = parts.length > 1 ? `${parts.slice(0, -1).join(", ")} and ${parts.at(-1)}` : parts[0];
   const other = changes.sections.length || changes.reordered ? "Other sections or the slice order changed too." : "";
-  const said = parts.length ? `${parts.join(", ")}.` : other ? "" : "no changes.";
-  $("compare-text").textContent = [`Compared with ${baseName}:`, said, other].filter(Boolean).join(" ");
+  const said = list ? `${after ? "Other" : "Yours"} ${list}.` : other ? "" : "No changes.";
+  $("compare-counts").textContent = [said, other].filter(Boolean).join(" ");
 }
-function compareWith(text, name = "the base version") { baseText = text; baseName = name; board.base = text; }
-// The editor holds the new version; the chosen file is the earlier one it is compared with.
+function compareWith(text, name = "", after = false) { baseText = text; baseName = name; board.baseAfter = after; board.base = text; }
+$("other-when").addEventListener("change", e => { board.baseAfter = e.target.value === "after"; });
 $("compare-file").addEventListener("click", () => $("base-file").click());
 $("base-file").addEventListener("change", async e => {
   const f = e.target.files[0];
   e.target.value = "";
   if (!f) return;
-  try { compareWith(await f.text(), f.name); say(`Comparing with ${f.name}: the board marks what the editor's version adds or changes.`); }
+  try { compareWith(await f.text(), f.name); say(`Comparing yours with ${f.name}. If ${f.name} comes after yours, choose "Other is after yours".`); }
   catch { say(`Couldn't read ${f.name}.`); }
 });
 $("stop-compare").addEventListener("click", () => compareWith(null));
@@ -255,8 +265,8 @@ function jump(line, col) {
 
 // parts: for a model split across files (spec §3.2), { path: text } for the parts its include lists.
 // The editor holds the root file; the parts stay as they were loaded.
-function load(text, from, base = null, parts = {}) {
-  compareWith(base);
+function load(text, from, base = null, parts = {}, after = false) {
+  compareWith(base, "", after);
   board.parts = parts;
   src.value = text.replace(/\r\n?/g, "\n");
   src.scrollTop = 0;
@@ -290,7 +300,7 @@ const idb = (mode, fn) => new Promise((res, rej) => {
 });
 const keepHandle = h => idb("readwrite", s => (h ? s.put(h, "handle") : s.delete("handle"))).catch(() => {});
 const storedHandle = () => idb("readonly", s => s.get("handle")).catch(() => null);
-function setFile(name, h = null) { fileName = name ?? ""; handle = h; keepHandle(h); showSaved(); }
+function setFile(name, h = null) { fileName = name ?? ""; handle = h; keepHandle(h); showSaved(); showChanges(shown); }
 function setModified(m) { modified = m; showSaved(); }
 function showSaved() {
   const el = $("saved");
@@ -387,7 +397,7 @@ const unpack = async s => pipe(fromB64(s), new DecompressionStream("deflate-raw"
 // A model with parts is shared as one merged document, since the link carries one file.
 $("share").addEventListener("click", async () => {
   const merged = board.include.length > 0;
-  const url = `${location.origin}${location.pathname}#m=${await pack(merged ? board.mergedSource : src.value)}${baseText !== null ? `&b=${await pack(baseText)}` : ""}`;
+  const url = `${location.origin}${location.pathname}#m=${await pack(merged ? board.mergedSource : src.value)}${baseText !== null ? `&b=${await pack(baseText)}${board.baseAfter ? "&a" : ""}` : ""}`;
   history.replaceState(null, "", url);
   const holds = merged ? "It holds the whole model, its parts merged into one document" : "It holds the whole model";
   say(`The share link is in the address bar. ${holds}, so later edits need a new link.`);
@@ -396,9 +406,9 @@ $("share").addEventListener("click", async () => {
 });
 
 async function fromLocation() {
-  const m = location.hash.match(/^#m=([\w-]*)(?:&b=([\w-]*))?$/);
+  const m = location.hash.match(/^#m=([\w-]*)(?:&b=([\w-]*)(&a)?)?$/);
   if (m) {
-    try { load(await unpack(m[1]), "a shared link", m[2] === undefined ? null : await unpack(m[2])); return say(status.textContent + draftNote()); }
+    try { load(await unpack(m[1]), "a shared link", m[2] === undefined ? null : await unpack(m[2]), {}, !!m[3]); return say(status.textContent + draftNote()); }
     catch { say("That share link is damaged, so the hotel example is shown instead."); }
   }
   const url = new URLSearchParams(location.search).get("src");
