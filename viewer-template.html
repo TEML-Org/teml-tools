@@ -3,7 +3,7 @@
 <title>TEML Viewer</title>
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
-<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=IBM+Plex+Mono:wght@400;500&family=IBM+Plex+Sans+Condensed:wght@500;600;700&family=IBM+Plex+Sans:wght@400;500;600&display=swap">
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=IBM+Plex+Mono:wght@400;500;600&family=IBM+Plex+Sans+Condensed:wght@500;600;700&family=IBM+Plex+Sans:wght@400;500;600&display=swap">
 <style>
 __CSS__
   /* Viewer: a bar across the top, then the editor (with its problems) beside the board. */
@@ -35,6 +35,26 @@ __CSS__
   #gutter .bad { color: var(--err); font-weight: 600; }
   #gutter .warn { color: var(--ink); }
   textarea { resize: none; border: 0; padding-inline: 12px; background: var(--surface); color: var(--ink); white-space: pre; overflow: auto; min-width: 0; }
+  /* Syntax colours: the coloured copy (#hl) is drawn under the textarea, whose own text is transparent,
+     so typing, selecting, undo and screen readers stay the browser's own. */
+  .stack { position: relative; display: grid; min-width: 0; min-height: 0; }
+  .stack textarea { position: relative; padding-inline: 12px; background: transparent; color: transparent; caret-color: var(--ink); }
+  .stack textarea::selection { color: transparent; background: color-mix(in srgb, var(--focus) 30%, transparent); }
+  #hl { position: absolute; inset: 0; overflow: hidden; padding-inline: 12px; padding-bottom: 48px; white-space: pre; color: var(--ink); background: var(--surface); pointer-events: none; }
+  :root { --hl-kw: #6f42c1; --hl-type: #0b6e78; --hl-str: #116329; --hl-num: #953800; --hl-tint: 45%; }
+  @media (prefers-color-scheme: dark) { :root:not([data-theme="light"]) { --hl-kw: #c4a7ff; --hl-type: #66d9e8; --hl-str: #7ee787; --hl-num: #ffa657; --hl-tint: 30%; } }
+  :root[data-theme="dark"] { --hl-kw: #c4a7ff; --hl-type: #66d9e8; --hl-str: #7ee787; --hl-num: #ffa657; --hl-tint: 30%; }
+  #hl .cmt, #hl .p { color: var(--muted); }
+  #hl .kw { color: var(--hl-kw); }
+  #hl .type { color: var(--hl-type); }
+  #hl .str { color: var(--hl-str); }
+  #hl .num, #hl .lit { color: var(--hl-num); }
+  /* Element names are tinted like their stickies on the board. */
+  #hl .n { border-radius: 3px; background: color-mix(in srgb, var(--c, transparent) var(--hl-tint), transparent); }
+  #hl .n-cmd { --c: var(--cmd); } #hl .n-evt { --c: var(--evt); } #hl .n-view { --c: var(--view); } #hl .n-todo { --c: var(--todo); }
+  #hl .n-screen { --c: var(--screen-edge); } #hl .n-auto { --c: var(--automation); } #hl .n-sys { --c: var(--sys-edge); }
+  #hl .n-agg, #hl .n-actor, #hl .n-type { font-weight: 500; }
+  #hl .n-slice { font-weight: 600; }
   .problems { border-top: 1px solid var(--line); max-height: min(34vh, 280px); overflow: auto; }
   .problems h2 { font: 600 11px/1 var(--sans); text-transform: uppercase; letter-spacing: 0.07em; color: var(--muted); margin: 0; padding: 12px 12px 8px; display: flex; gap: 8px; align-items: baseline; }
   .problems h2 span { text-transform: none; letter-spacing: 0; font-size: 13px; color: var(--ink); }
@@ -87,6 +107,9 @@ __CSS__
 <script>
 __JS__
 </script>
+<script>
+__HIGHLIGHT__
+</script>
 
 <div class="app">
   <header class="bar">
@@ -111,7 +134,10 @@ __JS__
       <div class="code">
         <pre id="gutter" aria-hidden="true">1</pre>
         <label class="sr-only" for="src">TEML source</label>
-        <textarea id="src" spellcheck="false" autocapitalize="off" autocomplete="off" wrap="off"></textarea>
+        <div class="stack">
+          <pre id="hl" aria-hidden="true"></pre>
+          <textarea id="src" spellcheck="false" autocapitalize="off" autocomplete="off" wrap="off"></textarea>
+        </div>
       </div>
       <section class="problems" aria-labelledby="problems-h">
         <h2 id="problems-h">Problems <span id="summary"></span></h2>
@@ -130,20 +156,24 @@ const D = __DATA__;
 const $ = id => document.getElementById(id);
 const src = $("src"), gutter = $("gutter"), board = $("board"), list = $("problems"), summary = $("summary"), status = $("status"), examples = $("examples");
 const esc = s => String(s).replace(/[&<>"]/g, c => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;" })[c]);
-let marks = new Map(), modified = false, timer = 0, baseText = null, baseName = "";
+const hl = $("hl");
+let kinds = new Map(), marks = new Map(), modified = false, timer = 0, baseText = null, baseName = "";
 
 D.examples.forEach(e => examples.add(new Option(e.title, e.key)));
 const say = text => { status.textContent = text; };
 
-// ---- the editor: line numbers that scroll with the text, marked where there are problems ----
+// ---- the editor: line numbers that scroll with the text, marked where there are problems,
+// and the text in colour, element names tinted like their stickies (highlight.mjs) ----
 function drawGutter() {
+  hl.innerHTML = TemlHighlight.highlight(src.value, kinds) + "\n";
   const n = src.value.split("\n").length;
   let html = "";
   for (let i = 1; i <= n; i++) html += marks.has(i) ? `<span class="${marks.get(i)}">${i}</span>\n` : i + "\n";
   gutter.innerHTML = html;
-  gutter.scrollTop = src.scrollTop;
+  syncScroll();
 }
-src.addEventListener("scroll", () => { gutter.scrollTop = src.scrollTop; });
+function syncScroll() { gutter.scrollTop = hl.scrollTop = src.scrollTop; hl.scrollLeft = src.scrollLeft; }
+src.addEventListener("scroll", syncScroll);
 src.addEventListener("input", () => {
   setModified(true);
   drawGutter();
@@ -156,6 +186,7 @@ function draw() { board.source = src.value; }
 
 board.addEventListener("teml-load", e => {
   const { model, problems } = e.detail;
+  if (model) kinds = TemlHighlight.names(model);
   marks = new Map();
   for (const p of problems) if (p.line && !p.file && marks.get(p.line) !== "bad") marks.set(p.line, p.level === "error" ? "bad" : "warn");
   drawGutter();
@@ -259,7 +290,7 @@ function jump(line, col) {
   src.focus({ preventScroll: true });
   src.setSelectionRange(at, at);
   src.scrollTop = Math.max(0, (line - 1) * 20 - src.clientHeight / 3);
-  gutter.scrollTop = src.scrollTop;
+  syncScroll();
   if (matchMedia("(max-width: 860px)").matches) src.scrollIntoView({ block: "nearest" });
 }
 
