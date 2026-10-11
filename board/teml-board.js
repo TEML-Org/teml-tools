@@ -20,7 +20,11 @@
 // el.baseAfter = true says the base is the later version: the board then marks the slices the
 // base changes or removes, and the panel lists what the base changes.
 // The toolbar's Find a slice box lists slices matching what is typed (by name, or by a command,
-// event, read model, screen or automation in them) and brings the chosen one into view.
+// event, read model, screen, automation or meta value in them) and brings the chosen one into view.
+// Epics (epics.mjs): once any slice has meta: { Epic: … }, the toolbar's Epic list shows one epic's
+// slices only, and so do the exports. The epic attribute (or el.epic) chooses it: absent shows every
+// slice, epic="" the slices with no epic. el.tagEpic(names, epic) returns { text, tagged, skipped }:
+// the source with Epic: epic written into those slices' meta; the page sets it as the new source.
 // Export: toSVG() returns the board as SVG text; toPNG() resolves to a PNG Blob. The toolbar's
 // SVG and PNG buttons download them. Exports use the light colours whatever the theme.
 // Event: "teml-load", detail { model, problems, changes }, after every load; changes is the
@@ -29,6 +33,7 @@
 import { parse, mergedText } from "../teml-core.mjs";
 import { mountBoard, toSVG, findSlices } from "./board.js";
 import { diff } from "../diff.mjs";
+import { epics, showEpic, tagSlices } from "../epics.mjs";
 import tokens from "./tokens.css";
 import css from "./board.css";
 import ui from "./toolbar.html";
@@ -42,9 +47,9 @@ const dedent = t => {
 };
 
 class TemlBoard extends HTMLElement {
-  static observedAttributes = ["src", "select", "split", "hide-details"];
+  static observedAttributes = ["src", "select", "split", "hide-details", "epic"];
   #shadow; #ctl = null; #model = null; #problems = []; #source = null; #started = false; #req = 0; #stale = false; #base = null; #baseAfter = false; #changes = null;
-  #parts = {}; #include = []; #data = null;
+  #parts = {}; #include = []; #data = null; #shown = null;
 
   constructor() {
     super();
@@ -55,6 +60,27 @@ class TemlBoard extends HTMLElement {
     this.#canExport();
     this.#splitter();
     this.#finder();
+    this.#shadow.querySelector(".epic-select").addEventListener("change", e => {
+      const v = e.target.value;
+      this.epic = v === "all" ? null : v === "none" ? "" : v.slice(2);
+    });
+  }
+
+  // ---- epics: the Epic list, and the slices the board shows ----
+  get epic() { return this.getAttribute("epic"); }
+  set epic(v) { if (v == null) this.removeAttribute("epic"); else this.setAttribute("epic", v); }
+  tagEpic(names, epic) { return tagSlices(this.#source ?? "", names, epic); }
+  #syncEpics(m) {
+    const { list, none } = epics(m), epic = this.epic, box = this.#shadow.querySelector(".epic"), sel = box.querySelector("select");
+    const opt = (v, label) => `<option value="${esc(v)}">${esc(label)}</option>`;
+    // An epic chosen but no longer in the model (renamed, say) stays listed, with no slices.
+    const names = list.map(e => e.name);
+    if (epic && !names.includes(epic)) list.push({ name: epic, count: 0 });
+    box.hidden = !list.length;
+    box.classList.toggle("on", epic !== null && list.length > 0);
+    sel.innerHTML = opt("all", `All slices (${m.slices.length})`) + list.map(e => opt("e:" + e.name, `${e.name} (${e.count})`)).join("")
+      + (none ? opt("none", `No epic (${none})`) : "");
+    sel.value = epic === null ? "all" : epic === "" ? "none" : "e:" + epic;
   }
 
   // ---- find a slice: type to list matches; arrow keys and Enter, or a click, show one ----
@@ -81,6 +107,8 @@ class TemlBoard extends HTMLElement {
     const pick = i => {
       const m = matches[i];
       if (!m) return;
+      // A slice outside the epic shown brings back every slice.
+      if (!this.#shown?.slices.some(s => s.name === m.name)) this.epic = null;
       this.#ctl?.select(m.name);
       input.value = "";
       close();
@@ -138,7 +166,13 @@ class TemlBoard extends HTMLElement {
     bar.setAttribute("aria-valuetext", `Details take ${this.#size}% of the height`);
   }
 
-  toSVG() { return this.#model ? toSVG(this.#model) : null; }
+  // The export is what the board shows: with an epic chosen, that epic's slices, titled with it.
+  toSVG() {
+    const m = this.#shown;
+    if (!m) return null;
+    const e = this.epic;
+    return toSVG(e === null ? m : { ...m, metadata: { ...m.metadata, name: `${m.metadata?.name ?? "Event model"} · ${e || "No epic"}` } });
+  }
 
   // At up to 2x for sharp text, but within the canvas size browsers allow (Safari: about 16 million pixels).
   async toPNG() {
@@ -163,7 +197,7 @@ class TemlBoard extends HTMLElement {
   async #download(kind) {
     const blob = kind === "svg" ? (svg => svg && new Blob([svg], { type: "image/svg+xml" }))(this.toSVG()) : await this.toPNG();
     if (!blob) return;
-    const name = String(this.#model.metadata?.name ?? "event-model").toLowerCase().replace(/[^a-z0-9]+/g, "-").replace(/^-|-$/g, "") || "event-model";
+    const name = String([this.#model.metadata?.name ?? "event-model", this.epic === null ? "" : this.epic || "no-epic"].join(" ")).toLowerCase().replace(/[^a-z0-9]+/g, "-").replace(/^-|-$/g, "") || "event-model";
     const a = document.createElement("a");
     a.href = URL.createObjectURL(blob);
     a.download = `${name}.${kind}`;
@@ -172,7 +206,7 @@ class TemlBoard extends HTMLElement {
   }
 
   #canExport() {
-    const ok = !!this.#model?.slices?.length;
+    const ok = !!this.#shown?.slices?.length;
     this.#shadow.querySelectorAll(".export button").forEach(b => { b.disabled = !ok; });
   }
 
@@ -199,6 +233,7 @@ class TemlBoard extends HTMLElement {
       if (value !== null) this.#resize(Number.parseFloat(value) || 30);
     }
     if (name === "split" || name === "hide-details") this.#syncDetails();
+    if (name === "epic" && this.#model) { this.#draw(this.#model); this.#emit(); }
   }
 
   async #fetch(url) {
@@ -277,8 +312,12 @@ class TemlBoard extends HTMLElement {
     this.#model = m;
     this.#changes = !this.#base ? null : this.#baseAfter ? diff(m, this.#base) : diff(this.#base, m);
     const root = this.#shadow;
-    root.querySelector(".scroller").setAttribute("aria-label", `${m.metadata?.name ?? "Event model"} board`);
-    this.#ctl = mountBoard(root, m, { select: keep?.selected() ?? this.getAttribute("select"), zoom: keep?.zoom(), reveal: !keep, changes: this.#changes, baseAfter: this.#baseAfter });
+    const epic = this.epic;
+    this.#shown = showEpic(m, epic);
+    this.#syncEpics(m);
+    root.querySelector(".scroller").setAttribute("aria-label", `${m.metadata?.name ?? "Event model"} board${epic === null ? "" : `, ${epic ? `epic ${epic}` : "slices with no epic"}`}`);
+    const empty = epic === null ? undefined : epic ? `No slice has <code>Epic: ${esc(epic)}</code>. Choose another epic, or All slices.` : "Every slice has an epic. Choose one, or All slices.";
+    this.#ctl = mountBoard(root, this.#shown, { select: keep?.selected() ?? this.getAttribute("select"), zoom: keep?.zoom(), reveal: !keep, changes: this.#changes, baseAfter: this.#baseAfter, empty });
     this.#canExport();
   }
 

@@ -17,6 +17,12 @@
   .zoom button:disabled { color: var(--muted); cursor: default; background: none; }
   .tools { display: flex; flex-wrap: wrap; gap: 8px; }
   /* Find a slice: a search box whose matches drop down below it. */
+  .epic { display: flex; align-items: center; gap: 6px; }
+  .epic[hidden] { display: none; }
+  .epic .lbl { font: 600 11px/1 var(--sans); text-transform: uppercase; letter-spacing: 0.07em; color: var(--muted); }
+  .epic-select { font: 13px var(--sans); color: var(--ink); background: var(--surface); border: 1px solid var(--line); border-radius: 6px; padding: 5px 8px; max-width: 16em; height: 100%; }
+  .epic-select:focus-visible { outline: 2px solid var(--focus); outline-offset: 1px; }
+  .epic.on .epic-select { border-color: var(--focus); box-shadow: inset 3px 0 0 var(--focus); }
   .find { position: relative; }
   .find-input { font: 13px var(--sans); color: var(--ink); background: var(--surface); border: 1px solid var(--line); border-radius: 6px; padding: 6px 10px; width: 14em; box-sizing: border-box; height: 100%; }
   .find-input:focus-visible { outline: 2px solid var(--focus); outline-offset: 1px; }

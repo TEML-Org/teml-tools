@@ -41,23 +41,24 @@ export const todoViews = M => new Set(M.slices.filter(s => s.kind === "view" && 
 const noteKind = n => (n.todo ? "todo" : n.kind);
 
 // Slices matching a search, best first: names that start with it, then names that contain it,
-// then slices with a command, event, read model, screen or automation that does. Case and spaces
-// are ignored, so "book room" finds BookRoom. Each match: { index, name, via } (via: the element's
-// kind and name when the slice matched through one).
+// then slices with a command, event, read model, screen or automation that does, or a meta value
+// (an epic, a story number). Case and spaces are ignored, so "book room" finds BookRoom. Each match:
+// { index, name, via } (via: the element's kind and name, or the meta key and value, it matched through).
 export function findSlices(M, query, limit = 8) {
   const norm = s => String(s).toLowerCase().replace(/[\s_-]+/g, "");
   const q = norm(query);
   if (!q) return [];
-  const parts = s => s.kind === "view"
+  const parts = s => [...(s.kind === "view"
     ? [["Read model", s.view], ...s.readBy.map(r => [kindName(r.kind), r.name])]
     : [["Command", s.command.name], ...s.events.map(e => ["Event", e.name]), ...s.views.map(v => ["Read model", v.name]),
-      ...(s.trigger ? [[kindName(s.trigger.kind), s.trigger.name]] : [])];
+      ...(s.trigger ? [[kindName(s.trigger.kind), s.trigger.name]] : [])]).map(([k, n]) => [k, n, spaced(n)]),
+    ...(s.meta ?? []).map(m => [m.key, m.value, m.value])];
   const scored = M.slices.map((s, index) => {
     const n = norm(s.name);
     if (n.startsWith(q)) return { index, name: s.name, rank: 0 };
     if (n.includes(q)) return { index, name: s.name, rank: 1 };
     const hit = parts(s).find(([, name]) => norm(name).includes(q));
-    return hit && { index, name: s.name, rank: 2, via: `${hit[0]} ${spaced(hit[1])}` };
+    return hit && { index, name: s.name, rank: 2, via: `${hit[0]} ${hit[2]}` };
   }).filter(Boolean);
   return scored.sort((a, b) => a.rank - b.rank || a.index - b.index).slice(0, limit).map(({ rank, ...m }) => m);
 }
@@ -254,7 +255,7 @@ export function mountBoard(root, M, opts = {}) {
   const board = root.querySelector(".board"), detail = root.querySelector(".detail");
   if (!M.slices.length) {
     board.style.width = board.style.height = "";
-    board.innerHTML = `<p class="empty">This model has no slices yet. Add one under <code>slices:</code> to see the board.</p>`;
+    board.innerHTML = `<p class="empty">${opts.empty ?? "This model has no slices yet. Add one under <code>slices:</code> to see the board."}</p>`;
     detail.innerHTML = "";
     return { select() {}, destroy: () => ac.abort(), width: 0, zoom: () => opts.zoom, selected: () => null };
   }

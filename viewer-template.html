@@ -26,6 +26,12 @@ __CSS__
   #compare[hidden] { display: none; }
   #compare select { font: inherit; color: var(--ink); background: var(--page); border: 1px solid var(--line); border-radius: 4px; padding: 1px 4px; margin: 0 2px; }
   #compare .link { font: inherit; color: var(--ink); background: none; border: 0; padding: 0; text-decoration: underline; text-underline-offset: 2px; cursor: pointer; }
+  #tag-form { display: flex; flex-wrap: wrap; align-items: center; gap: 6px 8px; flex-basis: 100%; margin: -4px 0 0; padding: 6px 10px; font-size: 13px; border-left: 3px solid var(--changed); background: var(--label-bg); border-radius: 4px; }
+  #tag-form .link { font: inherit; color: var(--ink); background: none; border: 0; padding: 0; text-decoration: underline; text-underline-offset: 2px; cursor: pointer; }
+  #tag-form[hidden] { display: none; }
+  #tag-form input { font: inherit; color: var(--ink); background: var(--page); border: 1px solid var(--line); border-radius: 4px; padding: 2px 6px; width: 16em; }
+  #tag-form button[type="submit"] { font: 500 13px var(--sans); color: var(--page); background: var(--ink); border: 0; border-radius: 4px; padding: 3px 10px; cursor: pointer; }
+  #tag-form input:focus-visible, #tag-form button:focus-visible, #compare .link:focus-visible { outline: 2px solid var(--focus); outline-offset: 1px; }
 
   .main { display: grid; grid-template-columns: minmax(240px, var(--source-w, 38%)) auto minmax(0, 1fr); min-height: 0; }
   .editor { display: grid; grid-template-rows: minmax(0, 1fr) auto; min-height: 0; border-right: 1px solid var(--line); background: var(--surface); }
@@ -126,7 +132,8 @@ __HIGHLIGHT__
       <button type="button" class="btn" id="share">Copy share link</button>
     </div>
     <p id="status" role="status"></p>
-    <p id="compare" hidden><span id="compare-text"></span> <label class="sr-only" for="other-when">The other version comes</label><select id="other-when"><option value="before">Other is before yours</option><option value="after">Other is after yours</option></select> <span id="compare-counts"></span> <button type="button" class="link" id="stop-compare">Stop comparing</button></p>
+    <p id="compare" hidden><span id="compare-text"></span> <label class="sr-only" for="other-when">The other version comes</label><select id="other-when"><option value="before">Other is before yours</option><option value="after">Other is after yours</option></select> <span id="compare-counts"></span> <button type="button" class="link" id="tag-open" hidden aria-controls="tag-form" aria-expanded="false"></button> <button type="button" class="link" id="stop-compare">Stop comparing</button></p>
+    <form id="tag-form" hidden><label for="tag-epic">Epic for <span id="tag-what"></span></label> <input id="tag-epic" list="tag-epics" autocomplete="off" required placeholder="Epic name, such as Dealer offers"><datalist id="tag-epics"></datalist> <button type="submit" id="tag-go">Tag</button> <button type="button" class="link" id="tag-cancel">Cancel</button></form>
   </header>
   <main class="main" id="main">
     <button type="button" class="rail" id="rail" aria-controls="editor" title="Show the TEML source"><svg width="12" height="12" viewBox="0 0 16 16" aria-hidden="true"><path fill="currentColor" d="M5.5 2.5l6 5.5-6 5.5-1.1-1.2L9.1 8 4.4 3.7z"/></svg><span class="label">Show source<span id="rail-count"></span></span></button>
@@ -211,7 +218,7 @@ let shown = null;
 function showChanges(changes) {
   shown = changes;
   $("compare").hidden = !changes;
-  if (!changes) return;
+  if (!changes) { toTag = []; closeTag(); return; }
   const after = board.baseAfter, name = (who, f) => f ? `${who} (${f})` : who;
   $("compare-text").textContent = `Comparing ${name("Yours", fileName)} with ${name("Other", baseName)}.`;
   $("other-when").value = after ? "after" : "before";
@@ -224,6 +231,51 @@ function showChanges(changes) {
   const other = changes.sections.length || changes.reordered ? "Other sections or the slice order changed too." : "";
   const said = list ? `${after ? "Other" : "Yours"} ${list}.` : other ? "" : "No changes.";
   $("compare-counts").textContent = [said, other].filter(Boolean).join(" ");
+  // When yours is the later version, the slices it adds and changes are the request: they can be tagged as an epic.
+  toTag = after ? [] : changes.slices.filter(s => s.change === "added" || s.change === "changed").map(s => s.name);
+  $("tag-open").hidden = !toTag.length;
+  $("tag-open").textContent = `Tag ${toTag.length === 1 ? "this slice" : `these ${toTag.length} slices`} with an epic…`;
+  if (!toTag.length) closeTag();
+}
+
+// ---- tagging the slices a comparison found with an epic (meta: { Epic: … }, epics.mjs) ----
+let toTag = [];
+function closeTag() { $("tag-form").hidden = true; $("tag-open").setAttribute("aria-expanded", "false"); }
+$("tag-open").addEventListener("click", () => {
+  const form = $("tag-form");
+  if (!form.hidden) return closeTag();
+  form.hidden = false;
+  $("tag-open").setAttribute("aria-expanded", "true");
+  $("tag-what").textContent = `the ${toTag.length === 1 ? "slice" : `${toTag.length} slices`} yours adds or changes`;
+  const known = new Set((board.model?.slices ?? []).flatMap(s => s.meta.filter(m => m.key.toLowerCase() === "epic").map(m => m.value)));
+  $("tag-epics").innerHTML = [...known].map(e => `<option value="${esc(e)}"></option>`).join("");
+  $("tag-epic").focus();
+});
+$("tag-cancel").addEventListener("click", closeTag);
+$("tag-form").addEventListener("submit", e => {
+  e.preventDefault();
+  const epic = $("tag-epic").value.trim();
+  if (!epic) return;
+  const r = board.tagEpic(toTag, epic);
+  closeTag();
+  const skipped = r.skipped.length ? ` Not tagged: ${r.skipped.join(", ")}, which ${r.skipped.length > 1 ? "are" : "is"} in a part file or not written as a mapping.` : "";
+  if (!r.tagged.length) return say(`Nothing was tagged.${skipped}`);
+  replaceSource(r.text);
+  board.epic = epic;
+  say(`Tagged ${r.tagged.length} slice${r.tagged.length > 1 ? "s" : ""} with Epic: ${epic}, and the board shows that epic (choose All slices in its Epic list to see everything). Ctrl+Z or ⌘Z in the editor undoes the tagging.${skipped}`);
+});
+// Replaces the editor's text as one edit that its undo can take back, then redraws at once.
+function replaceSource(text) {
+  const top = src.scrollTop;
+  src.focus({ preventScroll: true });
+  src.select();
+  if (!document.execCommand("insertText", false, text)) { src.value = text; src.dispatchEvent(new Event("input")); }
+  src.setSelectionRange(0, 0);
+  src.scrollTop = top;
+  syncScroll();
+  clearTimeout(timer);
+  draw();
+  saveDraft();
 }
 function compareWith(text, name = "", after = false) { baseText = text; baseName = name; board.baseAfter = after; board.base = text; }
 $("other-when").addEventListener("change", e => { board.baseAfter = e.target.value === "after"; });
@@ -298,6 +350,7 @@ function jump(line, col) {
 // The editor holds the root file; the parts stay as they were loaded.
 function load(text, from, base = null, parts = {}, after = false) {
   compareWith(base, "", after);
+  board.epic = null;
   board.parts = parts;
   src.value = text.replace(/\r\n?/g, "\n");
   src.scrollTop = 0;
@@ -428,7 +481,7 @@ const unpack = async s => pipe(fromB64(s), new DecompressionStream("deflate-raw"
 // A model with parts is shared as one merged document, since the link carries one file.
 $("share").addEventListener("click", async () => {
   const merged = board.include.length > 0;
-  const url = `${location.origin}${location.pathname}#m=${await pack(merged ? board.mergedSource : src.value)}${baseText !== null ? `&b=${await pack(baseText)}${board.baseAfter ? "&a" : ""}` : ""}`;
+  const url = `${location.origin}${location.pathname}#m=${await pack(merged ? board.mergedSource : src.value)}${baseText !== null ? `&b=${await pack(baseText)}${board.baseAfter ? "&a" : ""}` : ""}${board.epic !== null ? `&e=${encodeURIComponent(board.epic)}` : ""}`;
   history.replaceState(null, "", url);
   const holds = merged ? "It holds the whole model, its parts merged into one document" : "It holds the whole model";
   say(`The share link is in the address bar. ${holds}, so later edits need a new link.`);
@@ -437,9 +490,14 @@ $("share").addEventListener("click", async () => {
 });
 
 async function fromLocation() {
-  const m = location.hash.match(/^#m=([\w-]*)(?:&b=([\w-]*)(&a)?)?$/);
+  const m = location.hash.match(/^#m=([\w-]*)(?:&b=([\w-]*)(&a)?)?(?:&e=([^&]*))?$/);
   if (m) {
-    try { load(await unpack(m[1]), "a shared link", m[2] === undefined ? null : await unpack(m[2]), {}, !!m[3]); return say(status.textContent + draftNote()); }
+    try {
+      load(await unpack(m[1]), "a shared link", m[2] === undefined ? null : await unpack(m[2]), {}, !!m[3]);
+      // A link can show one epic (&e=).
+      if (m[4] !== undefined) board.epic = decodeURIComponent(m[4]);
+      return say(status.textContent + draftNote());
+    }
     catch { say("That share link is damaged, so the hotel example is shown instead."); }
   }
   const url = new URLSearchParams(location.search).get("src");
