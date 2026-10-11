@@ -15,8 +15,10 @@
 // A model split across files (spec §3.2): src loads the parts its include lists from beside it.
 // For source, set el.parts = { path: text } (el.include lists the paths the source asks for).
 // el.mergedSource is the model as one document: the source, or with parts, everything merged.
-// el.base = text: an earlier version of the model. The board then marks the slices added or
+// el.base = text: another version of the model. The board then marks the slices added or
 // changed since it, and the slice panel lists what changed; set it to null to stop comparing.
+// el.baseAfter = true says the base is the later version: the board then marks the slices the
+// base changes or removes, and the panel lists what the base changes.
 // The toolbar's Find a slice box lists slices matching what is typed (by name, or by a command,
 // event, read model, screen or automation in them) and brings the chosen one into view.
 // Export: toSVG() returns the board as SVG text; toPNG() resolves to a PNG Blob. The toolbar's
@@ -41,7 +43,7 @@ const dedent = t => {
 
 class TemlBoard extends HTMLElement {
   static observedAttributes = ["src", "select", "split", "hide-details"];
-  #shadow; #ctl = null; #model = null; #problems = []; #source = null; #started = false; #req = 0; #stale = false; #base = null; #changes = null;
+  #shadow; #ctl = null; #model = null; #problems = []; #source = null; #started = false; #req = 0; #stale = false; #base = null; #baseAfter = false; #changes = null;
   #parts = {}; #include = []; #data = null;
 
   constructor() {
@@ -263,15 +265,20 @@ class TemlBoard extends HTMLElement {
     this.#base = text == null ? null : parse(String(text)).model ?? { slices: [] };
     if (this.#model) { this.#draw(this.#model); this.#emit(); }
   }
+  get baseAfter() { return this.#baseAfter; }
+  set baseAfter(after) {
+    this.#baseAfter = !!after;
+    if (this.#model && this.#base) { this.#draw(this.#model); this.#emit(); }
+  }
 
   #draw(m) {
     const keep = this.#ctl;
     keep?.destroy();
     this.#model = m;
-    this.#changes = this.#base ? diff(this.#base, m) : null;
+    this.#changes = !this.#base ? null : this.#baseAfter ? diff(m, this.#base) : diff(this.#base, m);
     const root = this.#shadow;
     root.querySelector(".scroller").setAttribute("aria-label", `${m.metadata?.name ?? "Event model"} board`);
-    this.#ctl = mountBoard(root, m, { select: keep?.selected() ?? this.getAttribute("select"), zoom: keep?.zoom(), reveal: !keep, changes: this.#changes });
+    this.#ctl = mountBoard(root, m, { select: keep?.selected() ?? this.getAttribute("select"), zoom: keep?.zoom(), reveal: !keep, changes: this.#changes, baseAfter: this.#baseAfter });
     this.#canExport();
   }
 
