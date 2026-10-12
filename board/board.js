@@ -63,6 +63,14 @@ export function findSlices(M, query, limit = 8) {
   return scored.sort((a, b) => a.rank - b.rank || a.index - b.index).slice(0, limit).map(({ rank, ...m }) => m);
 }
 
+// ⌘ H J K L on a Mac, Alt H J K L elsewhere (where ⌘'s place is the Windows key): the letter, or null.
+const MAC = typeof navigator !== "undefined" && /Mac|iPhone|iPad/.test(navigator.platform || navigator.userAgent);
+export const VIM_MOD = MAC ? "⌘" : "Alt+";
+export const vimKey = e => {
+  const letter = { KeyH: "h", KeyJ: "j", KeyK: "k", KeyL: "l" }[e.code];
+  return letter && !e.shiftKey && !e.ctrlKey && (MAC ? e.metaKey && !e.altKey : e.altKey && !e.metaKey) ? letter : null;
+};
+
 // Notes and slices are identified by slice index, so names repeated across slices stay distinct.
 export function layout(M) {
   const screenActor = new Map(M.screens.map(s => [s.name, s.actor]));
@@ -257,7 +265,7 @@ export function mountBoard(root, M, opts = {}) {
     board.style.width = board.style.height = "";
     board.innerHTML = `<p class="empty">${opts.empty ?? "This model has no slices yet. Add one under <code>slices:</code> to see the board."}</p>`;
     detail.innerHTML = "";
-    return { select() {}, destroy: () => ac.abort(), width: 0, zoom: () => opts.zoom, selected: () => null };
+    return { select() {}, selectId: () => false, selectedId: () => null, focus() {}, destroy: () => ac.abort(), width: 0, zoom: () => opts.zoom, selected: () => null };
   }
   const { notes, edges, lanes, W, H, headH } = layout(M);
   const changes = M.slices.filter(s => s.kind === "change"), viewSlices = M.slices.filter(s => s.kind === "view");
@@ -422,13 +430,15 @@ export function mountBoard(root, M, opts = {}) {
       ${d.wireframe ? `<dt>Wireframe</dt><dd>${esc(d.wireframe)}</dd>` : ""}</dl></div>`;
   }
 
-  let selected = 0;
-  function select(nid, scroll) {
+  let selected = 0, selectedId = null;
+  // how: why a person selected it ("click", "link", "move", "jump"), passed to opts.onSelect; none
+  // when a page selects it, so a page that follows the selection isn't told about its own.
+  function select(nid, scroll, how) {
     const isSlice = nid.startsWith("slice:"), n = isSlice ? null : notes.find(x => x.id === nid);
-    if (!isSlice && !n) return;
+    if (!isSlice && !n) return false;
     const i = isSlice ? +nid.slice(6) : n.slice, s = M.slices[i];
-    if (!s) return;
-    selected = i;
+    if (!s) return false;
+    selected = i; selectedId = nid;
     detail.innerHTML = isSlice ? sliceSummary(s) : elementPanel(n) + sliceSummary(s);
     detail.classList.toggle("single", isSlice);
     board.classList.add("focusing");
@@ -452,23 +462,36 @@ export function mountBoard(root, M, opts = {}) {
     rove(target);
     if (scroll) target?.scrollIntoView({ block: "nearest", inline: "center",
       behavior: matchMedia("(prefers-reduced-motion: reduce)").matches ? "auto" : "smooth" });
+    if (how) opts.onSelect?.(nid, how);
+    return true;
   }
-  board.addEventListener("click", e => { const b = e.target.closest("[data-id]"); if (b) select(b.dataset.id, false); }, on);
-  detail.addEventListener("click", e => { const b = e.target.closest("[data-go]"); if (b) { select(b.dataset.go, true); focusItem(b.dataset.go); } }, on);
+  board.addEventListener("click", e => { const b = e.target.closest("[data-id]"); if (b) select(b.dataset.id, false, "click"); }, on);
+  detail.addEventListener("click", e => { const b = e.target.closest("[data-go]"); if (b) { select(b.dataset.go, true, "link"); focusItem(b.dataset.go); } }, on);
 
-  // ---- keyboard: one tab stop for the board; arrow keys move to the nearest sticky or heading ----
+  // ---- keyboard: one tab stop for the board. Arrow keys, or h j k l as in Vim, move to the nearest
+  // sticky or heading and select it; w and b go to the next and previous slice, gg (or Home) and
+  // G (or End) to the first and last; i asks the page to edit the selection's text (opts.onSelect, "edit"). ----
   const items = () => [...board.querySelectorAll("[data-id]")];
   function rove(el) { if (!el) return; items().forEach(b => b.tabIndex = b === el ? 0 : -1); }
   function focusItem(nid) { const el = board.querySelector(`[data-id="${CSS.escape(nid)}"]`); if (el) { rove(el); el.focus({ preventScroll: true }); } }
   const center = el => ({ x: el.offsetLeft + el.offsetWidth / 2, y: el.offsetTop + el.offsetHeight / 2 });
-  const DIRS = { ArrowRight: [1, 0], ArrowLeft: [-1, 0], ArrowDown: [0, 1], ArrowUp: [0, -1] };
+  const DIRS = { ArrowRight: [1, 0], ArrowLeft: [-1, 0], ArrowDown: [0, 1], ArrowUp: [0, -1], l: [1, 0], h: [-1, 0], j: [0, 1], k: [0, -1] };
+  const headAt = i => board.querySelector(`[data-id="slice:${Math.min(M.slices.length - 1, Math.max(0, i))}"]`);
+  let g = 0;
   board.addEventListener("keydown", e => {
     const cur = e.target.closest("[data-id]");
-    if (!cur) return;
-    let next = null;
-    if (e.key === "Home" || e.key === "End") next = board.querySelector(`[data-id="slice:${e.key === "Home" ? 0 : M.slices.length - 1}"]`);
-    else if (DIRS[e.key]) {
-      const [dx, dy] = DIRS[e.key], c = center(cur);
+    // ⌘ H J K L (Alt on other systems) move too, the same as in the viewer's editor.
+    const vim = vimKey(e), key = vim ?? e.key;
+    if (!cur || (!vim && (e.ctrlKey || e.metaKey || e.altKey))) return;
+    const i = cur.dataset.id.startsWith("slice:") ? +cur.dataset.id.slice(6) : +cur.dataset.slice;
+    const gg = key === "g" && Date.now() - g < 800;
+    g = key === "g" && !gg ? Date.now() : 0;
+    let next = null, how = "move";
+    if (key === "Home" || key === "End" || gg || key === "G") { next = headAt(key === "Home" || gg ? 0 : M.slices.length - 1); how = "jump"; }
+    else if (key === "w" || key === "b") next = headAt(i + (key === "w" ? 1 : -1));
+    else if (key === "i") { e.preventDefault(); return opts.onSelect?.(cur.dataset.id, "edit"); }
+    else if (DIRS[key]) {
+      const [dx, dy] = DIRS[key], c = center(cur);
       let best = Infinity;
       for (const el of items()) {
         if (el === cur) continue;
@@ -479,7 +502,7 @@ export function mountBoard(root, M, opts = {}) {
       }
     } else return;
     e.preventDefault();
-    if (next) { rove(next); next.focus(); }
+    if (next && next !== cur) { select(next.dataset.id, false, how); next.focus(); }
   }, on);
 
   const first = M.slices.findIndex(s => s.name === opts.select);
@@ -489,6 +512,8 @@ export function mountBoard(root, M, opts = {}) {
     const sc = root.querySelector(".scroller");
     sc.scrollLeft = (LABEL_W + (first + 0.5) * COL_W) * zoom - sc.clientWidth / 2;
   }
-  return { select: (name, scroll = true) => { const i = M.slices.findIndex(s => s.name === name); if (i >= 0) select("slice:" + i, scroll); },
+  return { select: (name, scroll = true, how) => { const i = M.slices.findIndex(s => s.name === name); if (i >= 0) select("slice:" + i, scroll, how); },
+    // A sticky or heading by its id ("slice:3", "3:evt:0"), selected for a page: no onSelect.
+    selectId: (nid, scroll = true) => select(nid, scroll), selectedId: () => selectedId, focus: () => selectedId && focusItem(selectedId),
     destroy: () => ac.abort(), width: W, zoom: () => zoom, selected: () => M.slices[selected]?.name ?? null };
 }

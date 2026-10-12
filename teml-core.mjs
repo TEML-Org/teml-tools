@@ -43,10 +43,19 @@ function load(text, file) {
     }
     return { ...(doc.contents?.range ? lc.linePos(doc.contents.range[0]) : { line: 1, col: 1 }), ...(file && { file }) };
   };
+  // Where a path's text starts and the line it ends on: { line, col, end, file? }, or null when the
+  // path isn't written. A path that ends at a key starts at the key, so "command:" is the command's.
+  const span = p => {
+    const node = doc.getIn(p, true), last = p.at(-1);
+    if (!node?.range) return null;
+    const pair = typeof last === "string" && doc.getIn(p.slice(0, -1), true)?.items?.find(it => it.key?.value === last);
+    const start = pair?.key?.range?.[0] ?? node.range[0], from = lc.linePos(start);
+    return { line: from.line, col: from.col, end: lc.linePos(Math.max(start, node.range[1] - 1)).line, ...(file && { file }) };
+  };
   // Only the first: the YAML errors after it usually follow from it, often one per line.
   const e = doc.errors[0];
   const yamlError = e && { level: "error", code: "YAML", where: "", message: e.message.split("\n")[0].replace(/ at line \d+, column \d+:$/, ""), ...(e.linePos?.[0] ?? { line: 1, col: 1 }), ...(file && { file }) };
-  return { doc, at, yamlError };
+  return { doc, at, span, yamlError };
 }
 
 // A part path is relative to the root's folder, with / between folders, and stays inside it (§3.2).
@@ -56,22 +65,63 @@ export function parse(text, { parts = {} } = {}) {
   const root = load(text, null);
   // Where each merged list item came from: its file and its index there.
   const origin = Object.fromEntries(LISTS.map(k => [k, []]));
-  const lineAt = path => {
+  const locate = how => path => {
     const p = yamlPath(path), o = LISTS.includes(p[0]) && typeof p[1] === "number" && origin[p[0]][p[1]];
-    return o ? o.src.at([p[0], o.i, ...p.slice(2)]) : root.at(p);
+    return o ? o.src[how]([p[0], o.i, ...p.slice(2)]) : root[how](p);
   };
+  const lineAt = locate("at"), spanAt = locate("span");
   const problems = [];
-  if (root.yamlError) return { data: null, model: null, problems: [root.yamlError], lineAt, include: [] };
+  const none = { elements: () => [], elementAt: () => null };
+  if (root.yamlError) return { data: null, model: null, problems: [root.yamlError], lineAt, include: [], ...none };
   const data = root.doc.toJS() ?? {};
   if (!isMap(data)) {
     problems.push({ level: "error", code: "E1", where: "", message: "a TEML document is a mapping of sections", ...lineAt([]) });
-    return { data, model: null, problems, lineAt, include: [] };
+    return { data, model: null, problems, lineAt, include: [], ...none };
   }
   const report = (level, code, path, message) => problems.push({ level, code, where: show(path), message, ...lineAt(path) });
   for (const k of LISTS) if (Array.isArray(data[k])) data[k].forEach((_, i) => origin[k].push({ src: root, i }));
   const include = merge(data, parts, origin, report, problems);
   check(data, report);
-  return { data, model: toModel(data), problems, lineAt, include };
+  let els = null;
+  const elements = () => (els ??= sourceElements(data, spanAt));
+  // The innermost element written on a line of the root file, as { index, el }, or null.
+  const elementAt = line => {
+    let best = null;
+    elements().forEach((list, index) => list.forEach(s => {
+      if (s.file || line < s.line || line > s.end) return;
+      if (!best || s.end - s.line < best.end - best.line || (s.end - s.line === best.end - best.line && s.line >= best.line)) best = { index, ...s };
+    }));
+    return best && { index: best.index, el: best.el };
+  };
+  return { data, model: toModel(data), problems, lineAt, include, elements, elementAt };
+}
+
+// Where each slice's elements are written, by the model's slice index: [{ el, line, col, end, file? }].
+// el names what the board draws: "slice", then "trig", "cmd", "evt:k" and "view:k" for a change slice,
+// or "view" and "read:k" for a view slice, with k counted as the model counts them.
+function sourceElements(data, spanAt) {
+  const out = [], seq = v => (Array.isArray(v) ? v : []);
+  seq(data.slices).forEach((item, i) => {
+    const e = entry(item);
+    if (!e) return;
+    const [name, body] = e, at = ["slices", { i, name, bare: typeof item === "string" }], list = [];
+    const add = (el, ...p) => { const s = spanAt([...at, ...p]); if (s) list.push({ el, ...s }); };
+    // Named items, numbered as the model numbers them: malformed ones are skipped there too.
+    const named = (key, el) => { let k = 0; seq(body[key]).forEach((it, j) => { const n = entry(it); if (n) add(`${el}:${k++}`, key, { i: j, name: n[0], bare: typeof it === "string" }); }); };
+    add("slice");
+    if (isMap(body) && "view" in body) {
+      add("view", "view");
+      let k = 0;
+      seq(body.readBy).forEach((r, j) => { if (isMap(r) && Object.keys(r).length === 1) add(`read:${k++}`, "readBy", j); });
+    } else if (isMap(body)) {
+      add("trig", "trigger");
+      add("cmd", "command");
+      named("events", "evt");
+      named("views", "view");
+    }
+    out.push(list);
+  });
+  return out;
 }
 
 // Appends each part's sections to data, in include order (§3.2), and returns the paths to load.

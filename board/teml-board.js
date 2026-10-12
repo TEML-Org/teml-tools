@@ -30,8 +30,17 @@
 // Event: "teml-load", detail { model, problems, changes }, after every load; changes is the
 // diff() result from diff.mjs when a base is set, else null. When the YAML doesn't
 // parse, the last good board stays and only the problem list changes.
+// Following the source: a selection is { index, slice, element }, index into model.slices and element
+// as teml-core's elements() names it ("slice", "cmd", "evt:0", …). When a person selects a sticky or
+// heading, the element fires "teml-select" with detail { ...selection, how, at }, at being where its
+// text is ({ line, col, end, file? }, from the source) and how why: "click", "find", "link", "move"
+// (arrow keys or h j k l), "jump" (gg, G, Home, End) or "edit" (i: the page should show its text).
+// el.selection is the current one; el.show(selection) selects one for the page, firing nothing;
+// el.at(line) is the element written on a line of the root file; el.locate(selection) is where it is
+// written; el.focusSelection() moves the keyboard focus to it. el.moreKeys = [[keys, what], …] adds a
+// page's own keys to the board's key list (? or the toolbar's ? button).
 import { parse, mergedText } from "../teml-core.mjs";
-import { mountBoard, toSVG, findSlices } from "./board.js";
+import { mountBoard, toSVG, findSlices, VIM_MOD } from "./board.js";
 import { diff } from "../diff.mjs";
 import { epics, showEpic, tagSlices } from "../epics.mjs";
 import tokens from "./tokens.css";
@@ -49,7 +58,7 @@ const dedent = t => {
 class TemlBoard extends HTMLElement {
   static observedAttributes = ["src", "select", "split", "hide-details", "epic"];
   #shadow; #ctl = null; #model = null; #problems = []; #source = null; #started = false; #req = 0; #stale = false; #base = null; #baseAfter = false; #changes = null;
-  #parts = {}; #include = []; #data = null; #shown = null;
+  #parts = {}; #include = []; #data = null; #shown = null; #elements = () => []; #elementAt = () => null; #moreKeys = [];
 
   constructor() {
     super();
@@ -60,6 +69,7 @@ class TemlBoard extends HTMLElement {
     this.#canExport();
     this.#splitter();
     this.#finder();
+    this.#keys();
     this.#shadow.querySelector(".epic-select").addEventListener("change", e => {
       const v = e.target.value;
       this.epic = v === "all" ? null : v === "none" ? "" : v.slice(2);
@@ -109,7 +119,7 @@ class TemlBoard extends HTMLElement {
       if (!m) return;
       // A slice outside the epic shown brings back every slice.
       if (!this.#shown?.slices.some(s => s.name === m.name)) this.epic = null;
-      this.#ctl?.select(m.name);
+      this.#ctl?.select(m.name, true, "find");
       input.value = "";
       close();
     };
@@ -128,6 +138,60 @@ class TemlBoard extends HTMLElement {
     // mousedown, so the pick happens before the input loses focus and closes the list.
     list.addEventListener("mousedown", e => { const li = e.target.closest("li[data-i]"); if (li) { e.preventDefault(); pick(+li.dataset.i); } });
     input.addEventListener("blur", close);
+  }
+
+  // ---- following the source: the selection, where its text is, and selecting for the page ----
+  get selection() { const nid = this.#ctl?.selectedId(); return nid ? this.#fromId(nid) : null; }
+  #fromId(nid) {
+    const [a, ...rest] = nid.split(":"), slice = this.#shown?.slices[a === "slice" ? +rest[0] : +a];
+    return slice ? { index: this.#model.slices.indexOf(slice), slice: slice.name, element: a === "slice" ? "slice" : rest.join(":") } : null;
+  }
+  // By name, so a selection survives slices added above it; the index tells repeated names apart.
+  #indexOf({ index, slice }) {
+    const S = this.#model?.slices ?? [];
+    return slice == null ? index ?? -1 : S[index]?.name === slice ? index : S.findIndex(s => s.name === slice);
+  }
+  locate(sel) {
+    const list = this.#elements()[this.#indexOf(sel)] ?? [];
+    return list.find(s => s.el === (sel.element ?? "slice")) ?? list.find(s => s.el === "slice") ?? null;
+  }
+  at(line) {
+    const r = this.#elementAt(line), s = r && this.#model?.slices[r.index];
+    return s ? { index: r.index, slice: s.name, element: r.el } : null;
+  }
+  // False when the slice isn't on the board (it is in another epic). An element the board doesn't
+  // draw, such as a command the slice doesn't write, selects its slice.
+  show(sel, { scroll = true } = {}) {
+    const i = this.#shown?.slices.indexOf(this.#model?.slices[this.#indexOf(sel)]) ?? -1, el = sel.element ?? "slice";
+    if (i < 0) return false;
+    return (el !== "slice" && this.#ctl.selectId(`${i}:${el}`, scroll)) || this.#ctl.selectId(`slice:${i}`, scroll);
+  }
+  focusSelection() { this.#ctl?.focus(); }
+  #picked(nid, how) {
+    const sel = this.#fromId(nid);
+    if (sel) this.dispatchEvent(new CustomEvent("teml-select", { detail: { ...sel, how, at: this.locate(sel) } }));
+  }
+
+  // ---- keys: / finds a slice, ? lists the keys (the board's own, then the page's moreKeys) ----
+  get moreKeys() { return this.#moreKeys; }
+  set moreKeys(k) { this.#moreKeys = k ?? []; this.#keyList(); }
+  #keyList() {
+    const KEYS = [["h j k l", `Move left, down, up or right to the nearest sticky and select it (arrow keys and ${VIM_MOD}H J K L too)`], ["w  b", "Next or previous slice"],
+      ["gg  G", "First or last slice"], ["/", "Find a slice"], ["Enter", "Select"], ["?", "Show or hide these keys"], ...this.#moreKeys];
+    this.#shadow.querySelector(".keys-help dl").innerHTML = KEYS.map(([k, w]) => `<dt>${k.split(/\s+/).map(x => x === "or" ? " or " : `<kbd>${esc(x)}</kbd>`).join("")}</dt><dd>${esc(w)}</dd>`).join("");
+  }
+  #keys() {
+    const help = this.#shadow.querySelector(".keys-help"), btn = this.#shadow.querySelector(".keys-toggle");
+    const toggle = open => { help.hidden = !open; btn.setAttribute("aria-expanded", open); };
+    this.#keyList();
+    btn.addEventListener("click", () => toggle(help.hidden));
+    help.querySelector(".keys-close").addEventListener("click", () => toggle(false));
+    this.#shadow.querySelector(".scroller").addEventListener("keydown", e => {
+      if (e.ctrlKey || e.metaKey || e.altKey) return;
+      if (e.key === "/") { e.preventDefault(); this.#shadow.querySelector(".find-input").focus(); }
+      else if (e.key === "?") { e.preventDefault(); toggle(help.hidden); }
+      else if (e.key === "Escape" && !help.hidden) toggle(false);
+    });
   }
 
   // ---- split: drag the bar, or focus it and use the arrow keys, Home and End ----
@@ -261,8 +325,10 @@ class TemlBoard extends HTMLElement {
   get source() { return this.#source; }
   set source(text) {
     this.#source = String(text ?? "");
-    const { data, model, problems, include } = parse(this.#source, { parts: this.#parts });
+    const { data, model, problems, include, elements, elementAt } = parse(this.#source, { parts: this.#parts });
     this.#problems = problems;
+    // While the YAML doesn't parse, the board and where its elements are written stay as they were.
+    if (model) { this.#elements = elements; this.#elementAt = elementAt; }
     this.#data = data;
     this.#include = include;
     this.#stale = !model && !!this.#model;
@@ -285,6 +351,8 @@ class TemlBoard extends HTMLElement {
     this.#parts = {};
     this.#include = [];
     this.#data = null;
+    this.#elements = () => [];
+    this.#elementAt = () => null;
     this.#problems = [];
     this.#stale = false;
     this.#draw(m);
@@ -307,7 +375,7 @@ class TemlBoard extends HTMLElement {
   }
 
   #draw(m) {
-    const keep = this.#ctl;
+    const keep = this.#ctl, was = keep && this.selection;
     keep?.destroy();
     this.#model = m;
     this.#changes = !this.#base ? null : this.#baseAfter ? diff(m, this.#base) : diff(this.#base, m);
@@ -317,7 +385,9 @@ class TemlBoard extends HTMLElement {
     this.#syncEpics(m);
     root.querySelector(".scroller").setAttribute("aria-label", `${m.metadata?.name ?? "Event model"} board${epic === null ? "" : `, ${epic ? `epic ${epic}` : "slices with no epic"}`}`);
     const empty = epic === null ? undefined : epic ? `No slice has <code>Epic: ${esc(epic)}</code>. Choose another epic, or All slices.` : "Every slice has an epic. Choose one, or All slices.";
-    this.#ctl = mountBoard(root, this.#shown, { select: keep?.selected() ?? this.getAttribute("select"), zoom: keep?.zoom(), reveal: !keep, changes: this.#changes, baseAfter: this.#baseAfter, empty });
+    this.#ctl = mountBoard(root, this.#shown, { select: keep?.selected() ?? this.getAttribute("select"), zoom: keep?.zoom(), reveal: !keep, changes: this.#changes, baseAfter: this.#baseAfter, empty,
+      onSelect: (nid, how) => this.#picked(nid, how) });
+    if (was) this.show(was, { scroll: false });
     this.#canExport();
   }
 
