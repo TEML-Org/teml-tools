@@ -63,14 +63,6 @@ export function findSlices(M, query, limit = 8) {
   return scored.sort((a, b) => a.rank - b.rank || a.index - b.index).slice(0, limit).map(({ rank, ...m }) => m);
 }
 
-// ⌘ H J K L on a Mac, Alt H J K L elsewhere (where ⌘'s place is the Windows key): the letter, or null.
-const MAC = typeof navigator !== "undefined" && /Mac|iPhone|iPad/.test(navigator.platform || navigator.userAgent);
-export const VIM_MOD = MAC ? "⌘" : "Alt+";
-export const vimKey = e => {
-  const letter = { KeyH: "h", KeyJ: "j", KeyK: "k", KeyL: "l" }[e.code];
-  return letter && !e.shiftKey && !e.ctrlKey && (MAC ? e.metaKey && !e.altKey : e.altKey && !e.metaKey) ? letter : null;
-};
-
 // Notes and slices are identified by slice index, so names repeated across slices stay distinct.
 export function layout(M) {
   const screenActor = new Map(M.screens.map(s => [s.name, s.actor]));
@@ -480,9 +472,8 @@ export function mountBoard(root, M, opts = {}) {
   let g = 0;
   board.addEventListener("keydown", e => {
     const cur = e.target.closest("[data-id]");
-    // ⌘ H J K L (Alt on other systems) move too, the same as in the viewer's editor.
-    const vim = vimKey(e), key = vim ?? e.key;
-    if (!cur || (!vim && (e.ctrlKey || e.metaKey || e.altKey))) return;
+    const key = e.key;
+    if (!cur || e.ctrlKey || e.metaKey || e.altKey) return;
     const i = cur.dataset.id.startsWith("slice:") ? +cur.dataset.id.slice(6) : +cur.dataset.slice;
     const gg = key === "g" && Date.now() - g < 800;
     g = key === "g" && !gg ? Date.now() : 0;

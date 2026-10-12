@@ -40,7 +40,7 @@
 // written; el.focusSelection() moves the keyboard focus to it. el.moreKeys = [[keys, what], …] adds a
 // page's own keys to the board's key list (? or the toolbar's ? button).
 import { parse, mergedText } from "../teml-core.mjs";
-import { mountBoard, toSVG, findSlices, VIM_MOD } from "./board.js";
+import { mountBoard, toSVG, findSlices } from "./board.js";
 import { diff } from "../diff.mjs";
 import { epics, showEpic, tagSlices } from "../epics.mjs";
 import tokens from "./tokens.css";
@@ -176,7 +176,7 @@ class TemlBoard extends HTMLElement {
   get moreKeys() { return this.#moreKeys; }
   set moreKeys(k) { this.#moreKeys = k ?? []; this.#keyList(); }
   #keyList() {
-    const KEYS = [["h j k l", `Move left, down, up or right to the nearest sticky and select it (arrow keys and ${VIM_MOD}H J K L too)`], ["w  b", "Next or previous slice"],
+    const KEYS = [["h j k l", "Move left, down, up or right to the nearest sticky and select it (arrow keys too)"], ["w  b", "Next or previous slice"],
       ["gg  G", "First or last slice"], ["/", "Find a slice"], ["Enter", "Select"], ["?", "Show or hide these keys"], ...this.#moreKeys];
     this.#shadow.querySelector(".keys-help dl").innerHTML = KEYS.map(([k, w]) => `<dt>${k.split(/\s+/).map(x => x === "or" ? " or " : `<kbd>${esc(x)}</kbd>`).join("")}</dt><dd>${esc(w)}</dd>`).join("");
   }

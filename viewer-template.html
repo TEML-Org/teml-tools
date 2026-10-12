@@ -412,35 +412,7 @@ const MOVES = new Set(["ArrowUp", "ArrowDown", "ArrowLeft", "ArrowRight", "PageU
 src.addEventListener("keyup", e => { if (MOVES.has(e.key)) fromCaret("replace"); });
 src.addEventListener("pointerup", () => setTimeout(() => fromCaret("push")));
 // Esc leaves the text for the board, at the sticky the cursor is on, as Vim leaves insert mode.
-// ⌘ H J K L (Alt elsewhere) move the cursor left, down, up and right, as they move on the board.
-const MAC = /Mac|iPhone|iPad/.test(navigator.platform || navigator.userAgent), MOD = MAC ? "⌘" : "Alt+";
-const vimKey = e => {
-  const letter = { KeyH: "h", KeyJ: "j", KeyK: "k", KeyL: "l" }[e.code];
-  return letter && !e.shiftKey && !e.ctrlKey && (MAC ? e.metaKey && !e.altKey : e.altKey && !e.metaKey) ? letter : null;
-};
-let goal = null;
-function moveCaret(dir) {
-  const v = src.value, p = src.selectionStart, start = v.lastIndexOf("\n", p - 1) + 1;
-  let to = p;
-  if (dir === "h" || dir === "l") { to = Math.min(v.length, Math.max(0, p + (dir === "l" ? 1 : -1))); goal = null; }
-  else {
-    goal ??= p - start;
-    const from = dir === "j" ? v.indexOf("\n", p) + 1 : start === 0 ? 0 : v.lastIndexOf("\n", start - 2) + 1;
-    if ((dir === "j" && from === 0) || (dir === "k" && start === 0)) return;
-    const end = v.indexOf("\n", from);
-    to = Math.min(from + goal, end < 0 ? v.length : end);
-  }
-  src.setSelectionRange(to, to);
-  const line = v.slice(0, to).split("\n").length, y = (line - 1) * LINE;
-  if (y < src.scrollTop) src.scrollTop = y;
-  else if (y + LINE + PAD * 2 > src.scrollTop + src.clientHeight) src.scrollTop = y + LINE + PAD * 2 - src.clientHeight;
-  syncScroll();
-  fromCaret("replace");
-}
 src.addEventListener("keydown", e => {
-  const dir = vimKey(e);
-  if (dir) { e.preventDefault(); return moveCaret(dir); }
-  if (e.key !== "Meta" && e.key !== "Alt") goal = null;
   if (e.key !== "Escape" || e.ctrlKey || e.metaKey || e.altKey) return;
   e.preventDefault();
   fromCaret(null);
@@ -470,18 +442,14 @@ function go(step) {
 }
 $("back").addEventListener("click", () => go(-1));
 $("forward").addEventListener("click", () => go(1));
-// Ctrl+J goes to the board, Ctrl+K to the text: down and up, as the panes stack on a phone.
 addEventListener("keydown", e => {
   if (!e.ctrlKey || e.metaKey || e.altKey || e.shiftKey) return;
   const k = e.code.replace(/^Key/, "").toLowerCase();
   if (k === "o" || k === "i") go(k === "o" ? -1 : 1);
-  else if (k === "j") { if (document.activeElement === src) fromCaret(null); board.focusSelection(); }
-  else if (k === "k") { showSource(true); src.focus({ preventScroll: true }); }
   else return;
   e.preventDefault();
 }, true);
-board.moreKeys = [["i", "Edit the selection's text"], ["Esc", "In the text: back to the board"], ["Ctrl+J Ctrl+K", "Go to the board, or to the text"],
-  [`${MOD}H ${MOD}J ${MOD}K ${MOD}L`, "In the text: move left, down, up or right"], ["Ctrl+O Ctrl+I", "Back, or forward again"]];
+board.moreKeys = [["i", "Edit the selection's text"], ["Esc", "In the text: back to the board"], ["Ctrl+O Ctrl+I", "Back, or forward again"]];
 
 // parts: for a model split across files (spec §3.2), { path: text } for the parts its include lists.
 // The editor holds the root file; the parts stay as they were loaded.
