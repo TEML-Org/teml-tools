@@ -61,6 +61,13 @@ __CSS__
   #hl .n-screen { --c: var(--screen-edge); } #hl .n-auto { --c: var(--automation); } #hl .n-sys { --c: var(--sys-edge); }
   #hl .n-agg, #hl .n-actor, #hl .n-type { font-weight: 500; }
   #hl .n-slice { font-weight: 600; }
+  /* The lines of what the board has selected, banded behind the text. */
+  #here { position: absolute; left: 0; right: 0; pointer-events: none; background: color-mix(in srgb, var(--hot) 13%, transparent); box-shadow: inset 3px 0 var(--hot); }
+  .nav { display: inline-flex; border: 1px solid var(--line); border-radius: 6px; overflow: hidden; }
+  .controls .nav .btn { border: 0; border-radius: 0; padding: 6px 10px; line-height: 1; }
+  .controls .nav .btn + .btn { border-left: 1px solid var(--line); }
+  .controls .nav .btn:disabled { color: var(--muted); cursor: default; opacity: .6; }
+  .controls .btn:focus-visible { outline: 2px solid var(--focus); outline-offset: 1px; }
   .problems { border-top: 1px solid var(--line); max-height: min(34vh, 280px); overflow: auto; }
   .problems h2 { font: 600 11px/1 var(--sans); text-transform: uppercase; letter-spacing: 0.07em; color: var(--muted); margin: 0; padding: 12px 12px 8px; display: flex; gap: 8px; align-items: baseline; }
   .problems h2 span { text-transform: none; letter-spacing: 0; font-size: 13px; color: var(--ink); }
@@ -121,6 +128,7 @@ __HIGHLIGHT__
   <header class="bar">
     <div class="brand"><b>TEML Viewer</b><small><span id="docname">teml.org/v-alpha-003</span><span id="saved"></span> · <a href="https://teml.org/">About TEML</a></small></div>
     <div class="controls">
+      <span class="nav" role="group" aria-label="Go back or forward"><button type="button" class="btn" id="back" aria-label="Back" title="Back to where you were (Ctrl+O)" disabled>←</button><button type="button" class="btn" id="forward" aria-label="Forward" title="Forward again (Ctrl+I)" disabled>→</button></span>
       <button type="button" class="btn" id="toggle-source" aria-controls="editor" aria-expanded="true">Hide source</button>
       <label class="sr-only" for="examples">Load an example</label>
       <select id="examples"><option value="">Examples…</option></select>
@@ -143,6 +151,7 @@ __HIGHLIGHT__
         <label class="sr-only" for="src">TEML source</label>
         <div class="stack">
           <pre id="hl" aria-hidden="true"></pre>
+          <div id="here" hidden></div>
           <textarea id="src" spellcheck="false" autocapitalize="off" autocomplete="off" wrap="off"></textarea>
         </div>
       </div>
@@ -179,7 +188,7 @@ function drawGutter() {
   gutter.innerHTML = html;
   syncScroll();
 }
-function syncScroll() { gutter.scrollTop = hl.scrollTop = src.scrollTop; hl.scrollLeft = src.scrollLeft; }
+function syncScroll() { gutter.scrollTop = hl.scrollTop = src.scrollTop; hl.scrollLeft = src.scrollLeft; drawBand(); }
 src.addEventListener("scroll", syncScroll);
 src.addEventListener("input", () => {
   setModified(true);
@@ -208,6 +217,10 @@ board.addEventListener("teml-load", e => {
   list.innerHTML = problems.map((p, i) => `<li class="${p.level}${p.file ? " in-part" : ""}"><button type="button" data-i="${i}"${p.file ? ` title="In ${esc(p.file)}. The editor shows only the root file."` : ""}><span class="ln">${p.line && !p.file ? "line " + p.line : ""}</span>`
     + `<span class="code-id">${esc(p.code)}</span><span>${p.file ? `<span class="file">${esc(p.file)}:${p.line}</span> ` : ""}${esc(p.message)}${p.where ? ` <span class="where">${esc(p.where)}</span>` : ""}</span></button></li>`).join("");
   list.onclick = ev => { const b = ev.target.closest("button"); const p = b && problems[+b.dataset.i]; if (p?.line && !p.file) jump(p.line, p.col ?? 1); };
+  // Lines move as the text is edited: follow the cursor while typing, else find the selection again.
+  if (document.activeElement === src) fromCaret(null); else follow(board.selection);
+  // A newly opened model starts the jump list where the board starts.
+  if (!jumps.length) record(board.selection, "push");
   if (model?.metadata?.name) $("docname").textContent = `${model.metadata.name} · ${model.apiVersion ?? "sketch"}`;
   showChanges(e.detail.changes);
 });
@@ -344,13 +357,138 @@ function jump(line, col) {
   src.scrollTop = Math.max(0, (line - 1) * 20 - src.clientHeight / 3);
   syncScroll();
   if (matchMedia("(max-width: 860px)").matches) src.scrollIntoView({ block: "nearest" });
+  fromCaret("push");
 }
+
+// ---- following: the board and the editor show the same element. Selecting a sticky moves the
+// editor's cursor to its text and bands its lines; moving the cursor selects the sticky. ----
+const here = $("here"), LINE = 20, PAD = 12;
+let following = null, band = null;
+const same = (a, b) => !!a && !!b && a.slice === b.slice && a.index === b.index && a.element === b.element;
+function drawBand() {
+  here.hidden = !band;
+  if (!band) return;
+  here.style.top = `${PAD + (band.line - 1) * LINE - src.scrollTop}px`;
+  here.style.height = `${(band.end - band.line + 1) * LINE}px`;
+}
+// Puts the cursor at an element's text and scrolls it into view, without taking the focus unless asked.
+function showText(at, focus) {
+  const lines = src.value.split("\n");
+  const off = lines.slice(0, at.line - 1).reduce((a, l) => a + l.length + 1, 0) + Math.max(0, (at.col ?? 1) - 1);
+  if (focus) { showSource(true); src.focus({ preventScroll: true }); }
+  const top = src.scrollTop;
+  src.setSelectionRange(off, off);
+  src.scrollTop = top;
+  const from = (at.line - 1) * LINE, to = at.end * LINE + PAD * 2;
+  if (from < src.scrollTop || to > src.scrollTop + src.clientHeight)
+    src.scrollTop = Math.max(0, to - from > src.clientHeight ? from - PAD : from - src.clientHeight / 3);
+  syncScroll();
+}
+// The board's selection, shown in the editor as a band (and with the cursor there, when move is set).
+function follow(sel, move = false) {
+  following = sel ?? null;
+  const at = sel && board.locate(sel);
+  band = at && !at.file ? at : null;
+  if (band && move) showText(at, false);
+  drawBand();
+  return at;
+}
+board.addEventListener("teml-select", e => {
+  const { how, at: _, ...sel } = e.detail;
+  const at = follow(sel, true);
+  if (how === "edit") { if (at && !at.file) showText(at, true); }
+  else record(sel, how === "move" ? "replace" : "push");
+  if (at?.file && how !== "move") say(`${sel.slice} is written in ${at.file}, line ${at.line}. The editor shows only the root file.`);
+});
+// The cursor's line selects what is written there; between slices, the board keeps its selection.
+function fromCaret(how) {
+  const sel = board.at(src.value.slice(0, src.selectionStart).split("\n").length);
+  if (!sel) return;
+  if (!same(sel, following)) board.show(sel);
+  follow(sel);
+  record(sel, how);
+}
+const MOVES = new Set(["ArrowUp", "ArrowDown", "ArrowLeft", "ArrowRight", "PageUp", "PageDown", "Home", "End"]);
+src.addEventListener("keyup", e => { if (MOVES.has(e.key)) fromCaret("replace"); });
+src.addEventListener("pointerup", () => setTimeout(() => fromCaret("push")));
+// Esc leaves the text for the board, at the sticky the cursor is on, as Vim leaves insert mode.
+// ⌘ H J K L (Alt elsewhere) move the cursor left, down, up and right, as they move on the board.
+const MAC = /Mac|iPhone|iPad/.test(navigator.platform || navigator.userAgent), MOD = MAC ? "⌘" : "Alt+";
+const vimKey = e => {
+  const letter = { KeyH: "h", KeyJ: "j", KeyK: "k", KeyL: "l" }[e.code];
+  return letter && !e.shiftKey && !e.ctrlKey && (MAC ? e.metaKey && !e.altKey : e.altKey && !e.metaKey) ? letter : null;
+};
+let goal = null;
+function moveCaret(dir) {
+  const v = src.value, p = src.selectionStart, start = v.lastIndexOf("\n", p - 1) + 1;
+  let to = p;
+  if (dir === "h" || dir === "l") { to = Math.min(v.length, Math.max(0, p + (dir === "l" ? 1 : -1))); goal = null; }
+  else {
+    goal ??= p - start;
+    const from = dir === "j" ? v.indexOf("\n", p) + 1 : start === 0 ? 0 : v.lastIndexOf("\n", start - 2) + 1;
+    if ((dir === "j" && from === 0) || (dir === "k" && start === 0)) return;
+    const end = v.indexOf("\n", from);
+    to = Math.min(from + goal, end < 0 ? v.length : end);
+  }
+  src.setSelectionRange(to, to);
+  const line = v.slice(0, to).split("\n").length, y = (line - 1) * LINE;
+  if (y < src.scrollTop) src.scrollTop = y;
+  else if (y + LINE + PAD * 2 > src.scrollTop + src.clientHeight) src.scrollTop = y + LINE + PAD * 2 - src.clientHeight;
+  syncScroll();
+  fromCaret("replace");
+}
+src.addEventListener("keydown", e => {
+  const dir = vimKey(e);
+  if (dir) { e.preventDefault(); return moveCaret(dir); }
+  if (e.key !== "Meta" && e.key !== "Alt") goal = null;
+  if (e.key !== "Escape" || e.ctrlKey || e.metaKey || e.altKey) return;
+  e.preventDefault();
+  fromCaret(null);
+  board.focusSelection();
+});
+
+// ---- back and forward: a jump list, as in Vim. A click, a find or a jump to a line adds a place;
+// moving with the arrow keys (or h j k l) updates the current one, so back returns to before the moves. ----
+let jumps = [], at = -1;
+function record(sel, how) {
+  if (!how || !sel || same(jumps[at], sel)) return;
+  if (how === "replace" && at >= 0) jumps[at] = sel;
+  else { jumps = [...jumps.slice(0, at + 1), sel].slice(-100); at = jumps.length - 1; }
+  navButtons();
+}
+function navButtons() { $("back").disabled = at <= 0; $("forward").disabled = at >= jumps.length - 1; }
+function go(step) {
+  const to = at + step;
+  if (to < 0 || to >= jumps.length) return;
+  at = to;
+  navButtons();
+  const sel = jumps[at], onBoard = board.matches(":focus-within");
+  // A place in a slice outside the epic shown brings back every slice.
+  if (!board.show(sel) && board.epic !== null) { board.epic = null; board.show(sel); }
+  follow(sel, true);
+  if (onBoard) board.focusSelection();
+}
+$("back").addEventListener("click", () => go(-1));
+$("forward").addEventListener("click", () => go(1));
+// Ctrl+J goes to the board, Ctrl+K to the text: down and up, as the panes stack on a phone.
+addEventListener("keydown", e => {
+  if (!e.ctrlKey || e.metaKey || e.altKey || e.shiftKey) return;
+  const k = e.code.replace(/^Key/, "").toLowerCase();
+  if (k === "o" || k === "i") go(k === "o" ? -1 : 1);
+  else if (k === "j") { if (document.activeElement === src) fromCaret(null); board.focusSelection(); }
+  else if (k === "k") { showSource(true); src.focus({ preventScroll: true }); }
+  else return;
+  e.preventDefault();
+}, true);
+board.moreKeys = [["i", "Edit the selection's text"], ["Esc", "In the text: back to the board"], ["Ctrl+J Ctrl+K", "Go to the board, or to the text"],
+  [`${MOD}H ${MOD}J ${MOD}K ${MOD}L`, "In the text: move left, down, up or right"], ["Ctrl+O Ctrl+I", "Back, or forward again"]];
 
 // parts: for a model split across files (spec §3.2), { path: text } for the parts its include lists.
 // The editor holds the root file; the parts stay as they were loaded.
 function load(text, from, base = null, parts = {}, after = false) {
   compareWith(base, "", after);
   board.epic = null;
+  jumps = []; at = -1; following = band = null; navButtons();
   board.parts = parts;
   src.value = text.replace(/\r\n?/g, "\n");
   src.scrollTop = 0;

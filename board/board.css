@@ -34,6 +34,15 @@
   .find-list li.none { cursor: default; color: var(--muted); background: none; }
   .export .lbl { font: 500 13px var(--sans); color: var(--muted); padding: 6px 4px 6px 10px; }
   button:focus-visible { outline: 2px solid var(--focus); outline-offset: 2px; }
+  /* The key list (? or the toolbar's ? button) floats over the board's top right. */
+  :host { position: relative; }
+  .keys-help { position: absolute; z-index: 30; top: 48px; right: 8px; width: min(27em, calc(100% - 16px)); box-sizing: border-box; padding: 12px 16px 14px; background: var(--surface); border: 1px solid var(--line); border-radius: 8px; box-shadow: 0 8px 24px rgba(0,0,0,.18); font-size: 13px; }
+  .keys-help h2 { font: 600 11px/1 var(--sans); text-transform: uppercase; letter-spacing: 0.07em; color: var(--muted); margin: 2px 0 10px; }
+  .keys-help dl { display: grid; grid-template-columns: max-content minmax(0, 1fr); gap: 6px 12px; margin: 0; }
+  .keys-help dt { white-space: nowrap; color: var(--muted); text-align: right; }
+  .keys-help dd { margin: 0; }
+  .keys-help kbd { font: 500 12px var(--mono); color: var(--ink); background: var(--label-bg); border: 1px solid var(--line); border-radius: 4px; padding: 0 5px; margin-right: 3px; }
+  .keys-close { position: absolute; top: 6px; right: 8px; font: 18px/1 var(--sans); color: var(--muted); background: none; border: 0; padding: 4px; cursor: pointer; }
 
   .scroller { overflow: auto; border: 1px solid var(--line); border-radius: 8px; background: var(--board); max-height: 78vh; }
   .board { position: relative; background-color: var(--board); background-image: radial-gradient(var(--dot) 1px, transparent 1.2px); background-size: 18px 18px; }

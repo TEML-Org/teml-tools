@@ -138,3 +138,41 @@ test("meta keeps its keys in order as text, and story points to meta (§12.7)", 
   const story = parse(doc(`      story: HOTEL-12\n`)).problems;
   assert.deepEqual(story.map(p => [p.code, p.message]), [["E5", "story is now written in meta, as meta: { Story: HOTEL-12 }"]]);
 });
+
+test("elements() says where each slice's stickies are written, and elementAt(line) finds them", () => {
+  const doc = [
+    "slices:",                                     // 1
+    "  - Add:",                                    // 2
+    "      trigger: { screen: Form }",             // 3
+    "      command:",                              // 4
+    "        AddIt: { id: g }",                    // 5
+    "      events:",                               // 6
+    "        - Added: { id: g }",                  // 7
+    "        - Noted",                             // 8
+    "      views:",                                // 9
+    "        - Items: [id]",                       // 10
+    "  - Show:",                                   // 11
+    "      view: Items",                           // 12
+    "      readBy:",                               // 13
+    "        - screen: List",                      // 14
+    "  - Bare",                                    // 15
+    ""].join("\n");
+  const r = parse(doc), els = r.elements();
+  const lines = list => list.map(s => `${s.el} ${s.line}-${s.end}`);
+  assert.deepEqual(lines(els[0]), ["slice 2-10", "trig 3-3", "cmd 4-5", "evt:0 7-7", "evt:1 8-8", "view:0 10-10"]);
+  assert.deepEqual(lines(els[1]), ["slice 11-14", "view 12-12", "read:0 14-14"]);
+  assert.deepEqual(lines(els[2]), ["slice 15-15"]);
+  assert.deepEqual([2, 5, 6, 8, 12, 14, 15, 1].map(r.elementAt), [
+    { index: 0, el: "slice" }, { index: 0, el: "cmd" }, { index: 0, el: "slice" }, { index: 0, el: "evt:1" },
+    { index: 1, el: "view" }, { index: 1, el: "read:0" }, { index: 2, el: "slice" }, null]);
+  assert.equal(parse("slices: [\n").elementAt(1), null);
+});
+
+test("elements() of a model split across files name the part, and elementAt reads the root only", () => {
+  const root = "include: [more.teml.yaml]\nslices:\n  - A:\n      events:\n        - Did\n";
+  const r = parse(root, { parts: { "more.teml.yaml": "slices:\n  - B:\n      events:\n        - DidB\n" } });
+  assert.deepEqual(r.elements().map(l => l.map(s => `${s.el} ${s.line} ${s.file ?? "root"}`)),
+    [["slice 3 root", "evt:0 5 root"], ["slice 2 more.teml.yaml", "evt:0 4 more.teml.yaml"]]);
+  assert.deepEqual(r.elementAt(4), { index: 0, el: "slice" });
+  assert.deepEqual(r.elementAt(2), null);
+});
