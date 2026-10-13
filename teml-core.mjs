@@ -22,6 +22,10 @@ const PRIM = new Set(["g", "s", "int", "dec", "bool", "date", "dt", "any"]);
 const LISTS = ["types", "actors", "screens", "systems", "automations", "aggs", "views", "slices"];
 const CHANGE_KEYS = ["agg", "trigger", "command", "events", "views"];
 const isMap = v => v !== null && typeof v === "object" && !Array.isArray(v);
+// §12.8: endpoints match after trimming, collapsing spaces, upper-casing the method and making every {…} alike.
+export const apiKey = e => String(e).trim().replace(/\s+/g, " ").replace(/^\S+/, m => m.toUpperCase()).replace(/\{[^}]*\}/g, "{}");
+// Who can call our API (§12.8), as a trigger names them.
+const CALLERS = { screen: "screens", automation: "automations", system: "systems" };
 // A named list item is a single-key mapping, or (in a sketch) a bare name.
 const entry = o => (typeof o === "string" ? [o, null] : isMap(o) && Object.keys(o).length === 1 ? Object.entries(o)[0] : null);
 const propKeys = n => (isMap(n) ? Object.keys(n) : null);
@@ -97,7 +101,7 @@ export function parse(text, { parts = {} } = {}) {
 }
 
 // Where each slice's elements are written, by the model's slice index: [{ el, line, col, end, file? }].
-// el names what the board draws: "slice", then "trig", "cmd", "evt:k" and "view:k" for a change slice,
+// el names what the board draws: "slice", then "trig", "api", "cmd", "evt:k" and "view:k" for a change slice,
 // or "view" and "read:k" for a view slice, with k counted as the model counts them.
 function sourceElements(data, spanAt) {
   const out = [], seq = v => (Array.isArray(v) ? v : []);
@@ -115,6 +119,7 @@ function sourceElements(data, spanAt) {
       seq(body.readBy).forEach((r, j) => { if (isMap(r) && Object.keys(r).length === 1) add(`read:${k++}`, "readBy", j); });
     } else if (isMap(body)) {
       add("trig", "trigger");
+      add("api", "api");
       add("cmd", "command");
       named("events", "evt");
       named("views", "view");
@@ -203,10 +208,20 @@ function check(js, report) {
   }
   for (const k of ["aggs", "views"]) for (const { body: b, seg } of reg[k].values()) checkProps(b, [k, seg]);
   for (const { body: b, seg } of reg.screens.values()) if (b?.actor !== undefined) resolve(b.actor, "actors", ["screens", seg, "actor"]);
+  // §12.8: each caller's calls, as [{ kind, name, seg, calls: [[text, index]] }]
+  const callers = [];
+  for (const [kind, list] of Object.entries(CALLERS)) for (const [name, { body: b, seg }] of reg[list]) {
+    if (!isMap(b) || b.calls === undefined) continue;
+    if (!Array.isArray(b.calls)) { E("E5", [list, seg, "calls"], "must be a list of endpoints"); continue; }
+    const calls = [];
+    b.calls.forEach((c, j) => (typeof c === "string" ? calls.push([c, j]) : E("E5", [list, seg, "calls", j], "an endpoint is text, such as POST /bookings")));
+    callers.push({ kind, list, name, seg, calls });
+  }
+  const apis = new Map();
 
   // Slices
   const events = new Map(), commands = new Map(), kinds = new Map();
-  const automationReads = new Set(), viewUpdated = new Set(), viewRead = new Set();
+  const automationReads = new Set(), viewUpdated = new Set(), viewRead = new Set(), automationIssues = new Map();
   for (const [sname, { body: s, seg }] of reg.slices) {
     const w = ["slices", seg];
     if (!isMap(s)) { E("E5", w, "a slice needs a body"); continue; }
@@ -238,6 +253,11 @@ function check(js, report) {
     }
 
     if ("agg" in s) resolve(s.agg, "aggs", [...w, "agg"]);
+    if ("api" in s) {
+      if (typeof s.api !== "string") E("E5", [...w, "api"], "an endpoint is text, such as POST /bookings");
+      else if (apis.has(apiKey(s.api))) E("E2", [...w, "api"], `${s.api} is also the api of ${apis.get(apiKey(s.api)).sname}`);
+      else apis.set(apiKey(s.api), { sname, w, api: s.api, trigger: isMap(s.trigger) && Object.keys(s.trigger).length === 1 ? Object.entries(s.trigger)[0] : null });
+    }
     let byAutomation = null;
     if (s.trigger !== undefined) {
       const t = s.trigger, where = [...w, "trigger"];
@@ -319,8 +339,24 @@ function check(js, report) {
     if (!viewUpdated.has(vn)) warn("W1", ["views", seg], "not updated by any slice");
     else if (!viewRead.has(vn)) warn("W3", ["views", seg], "never read by a view slice");
   }
+  // §12.8: a call into the model counts as a reference; W6 and W7 report calls and triggers that disagree.
+  for (const c of callers) for (const [text, j] of c.calls) {
+    const a = apis.get(apiKey(text));
+    if (!a) continue;
+    used.add(`${c.list}:${c.name}`);
+    if (c.kind === "automation" && !automationReads.has(c.name)) automationIssues.set(c.name, automationIssues.get(c.name) ?? a.sname);
+    if (a.trigger && (a.trigger[0] !== c.kind || a.trigger[1] !== c.name))
+      warn("W6", [c.list, c.seg, "calls", j], `calls ${text}, the api of ${a.sname}, whose trigger is ${a.trigger[0]} ${a.trigger[1]}`);
+  }
+  for (const a of apis.values()) {
+    const [kind, name] = a.trigger ?? [], c = callers.find(x => x.kind === kind && x.name === name);
+    if (c && !c.calls.some(([text]) => apiKey(text) === apiKey(a.api))) warn("W7", [...a.w, "trigger"], `${name} lists the endpoints it calls, but not ${a.api}`);
+  }
   for (const k of ["actors", "screens", "systems", "automations", "aggs"])
     for (const [n, { seg }] of reg[k]) if (!used.has(`${k}:${n}`)) warn("W2", [k, seg], "never referenced");
+  const triggers = new Set([...kinds.values()].map(x => x.issuer));
+  for (const [n, sname] of automationIssues) if (!triggers.has(n))
+    warn("W4", ["automations", reg.automations.get(n)?.seg ?? n], `calls ${sname}'s api but reads no view`);
   for (const x of kinds.values())
     if (x.kind === "automation" && !automationReads.has(x.issuer))
       warn("W4", ["automations", reg.automations.get(x.issuer)?.seg ?? x.issuer], `issues ${x.command} but reads no view`);
@@ -344,10 +380,11 @@ function toModel(js) {
   const inst = o => { const e = entry(o); return e && { name: e[0], data: e[1] }; };
   const insts = v => (Array.isArray(v) ? v.map(inst).filter(Boolean) : []);
 
+  const calls = b => (Array.isArray(b?.calls) ? b.calls.filter(c => typeof c === "string") : []);
   const screens = list("screens").map(({ name, body: b }) => ({
-    name, actor: str(b.actor), description: str(b.description), wireframe: str(b.wireframe),
+    name, actor: str(b.actor), description: str(b.description), wireframe: str(b.wireframe), calls: calls(b),
   }));
-  const systems = list("systems").map(({ name, body: b }) => ({ name, description: str(b.description) }));
+  const systems = list("systems").map(({ name, body: b }) => ({ name, description: str(b.description), calls: calls(b) }));
 
   const slices = list("slices").map(({ name, body }) => {
     const b = isMap(body) ? body : {};
@@ -360,12 +397,12 @@ function toModel(js) {
     const command = { name: cname, props: cprops, inferred: b.command === undefined };
     const events = named(b.events).map(([n, props]) => ({ name: n, props }));
     const views = named(b.views).map(([n, touched]) => ({ name: n, touched: Array.isArray(touched) ? touched : [] }));
-    return { kind: "change", agg: str(b.agg), trigger: ref(b.trigger), command, events, views, ...common };
+    return { kind: "change", agg: str(b.agg), trigger: ref(b.trigger), api: str(b.api), command, events, views, ...common };
   });
 
   return {
     apiVersion: str(js.apiVersion), compliant: js.apiVersion !== undefined, metadata: isMap(js.metadata) ? js.metadata : {},
-    types: list("types"), actors: list("actors"), screens, systems, automations: list("automations"),
+    types: list("types"), actors: list("actors"), screens, systems, automations: list("automations").map(a => ({ ...a, calls: calls(a.body) })),
     aggs: list("aggs"), views: list("views"), slices,
   };
 }

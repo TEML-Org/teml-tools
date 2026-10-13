@@ -13,6 +13,7 @@ const EXAMPLES = [
   ["views", "View slices", "features/view-slices.teml.yaml"],
   ["systems", "External system", "features/external-system.teml.yaml"],
   ["existing", "Existing and new slices", "features/existing-slices.teml.yaml"],
+  ["calls", "API calls", "features/api-calls.teml.yaml"],
   ["user", "User (compliant)", "user-compliant.teml.yaml"],
   ["sketch", "User (sketch)", "user-sketch.teml.yaml"],
 ].map(([key, title, file]) => ({ key, title, file, source: fs.readFileSync(ex(file), "utf8") }));
