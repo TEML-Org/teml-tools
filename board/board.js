@@ -257,7 +257,7 @@ export function mountBoard(root, M, opts = {}) {
     board.style.width = board.style.height = "";
     board.innerHTML = `<p class="empty">${opts.empty ?? "This model has no slices yet. Add one under <code>slices:</code> to see the board."}</p>`;
     detail.innerHTML = "";
-    return { select() {}, selectId: () => false, selectedId: () => null, focus() {}, destroy: () => ac.abort(), width: 0, zoom: () => opts.zoom, selected: () => null };
+    return { select() {}, selectId: () => false, selectedId: () => null, erId: () => null, focus() {}, destroy: () => ac.abort(), width: 0, zoom: () => opts.zoom, selected: () => null };
   }
   const { notes, edges, lanes, W, H, headH } = layout(M);
   const changes = M.slices.filter(s => s.kind === "change"), viewSlices = M.slices.filter(s => s.kind === "view");
@@ -362,7 +362,7 @@ export function mountBoard(root, M, opts = {}) {
     : `Screen ${sel(nid, spaced(t.name))}${who(t.name)}`;
   function sliceSummary(s) {
     const i = sliceOf(s);
-    const head = `<h2><span class="kind slice">${s.kind === "view" ? "View slice" : "Slice"}</span>${esc(spaced(s.name))}</h2>`;
+    const head = `<h2><span class="kind slice">${s.kind === "view" ? "View slice" : "Slice"}</span>${esc(spaced(s.name))}${erBtn(erId("slice:" + i))}</h2>`;
     const ch = changeOf.get(s.name);
     const what = d => esc(d).replace(/`([^`]+)`/g, "<code>$1</code>");
     const changes = !ch ? "" : ch.change === "added" ? `<dt>Changes</dt><dd>Added in this version</dd>`
@@ -372,7 +372,7 @@ export function mountBoard(root, M, opts = {}) {
     if (s.kind === "view") return `<div class="panel">${head}<dl class="kv">${meta}<dt>Read model</dt><dd>${sel(`${i}:view`, spaced(s.view))}</dd>
         <dt>Read by</dt><dd>${s.readBy.map((r, k) => triggerText(r, `${i}:read:${k}`)).join("<br>") || "—"}</dd></dl><div><h3>Specs</h3>${specsHtml(s)}</div></div>`;
     return `<div class="panel">${head}<dl class="kv">${meta}
-      <dt>Aggregate</dt><dd>${esc(s.agg ?? "—")}</dd><dt>Trigger</dt><dd>${s.trigger ? triggerText(s.trigger, `${i}:trig`) : '<span class="muted">Unspecified</span>'}</dd>
+      <dt>Aggregate</dt><dd>${s.agg ? `<button type="button" class="link" data-er="agg:${esc(s.agg)}" title="ER diagram">${esc(s.agg)}</button>` : "—"}</dd><dt>Trigger</dt><dd>${s.trigger ? triggerText(s.trigger, `${i}:trig`) : '<span class="muted">Unspecified</span>'}</dd>
       <dt>Command</dt><dd>${sel(`${i}:cmd`, spaced(s.command.name))}${s.command.inferred ? ' <span class="muted">(inferred from the slice name)</span>' : ""}</dd>
       <dt>Event${s.events.length > 1 ? "s" : ""}</dt><dd>${s.events.map((e, k) => sel(`${i}:evt:${k}`, spaced(e.name))).join(", ") || "—"}</dd>
       <dt>Updates</dt><dd>${s.views.map((v, k) => sel(`${i}:view:${k}`, spaced(v.name))).join(", ") || "—"}</dd></dl>
@@ -380,15 +380,15 @@ export function mountBoard(root, M, opts = {}) {
   }
   function elementPanel(n) {
     const s = M.slices[n.slice];
-    if (n.kind === "cmd") return `<div class="panel"><h2><span class="kind cmd">Command</span>${esc(spaced(n.name))}</h2>
-      <dl class="kv"><dt>Aggregate</dt><dd>${esc(s.agg ?? "—")}</dd></dl><div><h3>Props</h3>${propsHtml(s.command.props)}</div></div>`;
-    if (n.kind === "evt") return `<div class="panel"><h2><span class="kind evt">Event</span>${esc(spaced(n.name))}</h2>
-      <dl class="kv"><dt>Aggregate</dt><dd>${esc(s.agg ?? "—")}</dd><dt>Updates</dt><dd>${s.views.map(v => esc(spaced(v.name))).join(", ") || "—"}</dd></dl>
+    if (n.kind === "cmd") return `<div class="panel"><h2><span class="kind cmd">Command</span>${esc(spaced(n.name))}${erBtn(erId(n.id))}</h2>
+      <dl class="kv"><dt>Aggregate</dt><dd>${s.agg ? `<button type="button" class="link" data-er="agg:${esc(s.agg)}" title="ER diagram">${esc(s.agg)}</button>` : "—"}</dd></dl><div><h3>Props</h3>${propsHtml(s.command.props)}</div></div>`;
+    if (n.kind === "evt") return `<div class="panel"><h2><span class="kind evt">Event</span>${esc(spaced(n.name))}${erBtn(erId(n.id))}</h2>
+      <dl class="kv"><dt>Aggregate</dt><dd>${s.agg ? `<button type="button" class="link" data-er="agg:${esc(s.agg)}" title="ER diagram">${esc(s.agg)}</button>` : "—"}</dd><dt>Updates</dt><dd>${s.views.map(v => esc(spaced(v.name))).join(", ") || "—"}</dd></dl>
       <div><h3>Props</h3>${propsHtml(n.ev.props)}</div></div>`;
     if (n.kind === "view") {
       const hl = n.ref.touched.length ? ` <span style="text-transform:none;letter-spacing:0;font-weight:400">· highlighted: touched in ${esc(spaced(s.name))}</span>` : "";
       const readers = n.todo ? M.automations.map(a => a.name).filter(a => viewSlices.some(o => o.view === n.name && o.readBy.some(r => r.kind === "automation" && r.name === a))) : [];
-      return `<div class="panel"><h2>${n.todo ? `<span class="kind todo">To-do list</span>` : `<span class="kind view">Read model</span>`}${esc(spaced(n.name))}</h2>
+      return `<div class="panel"><h2>${n.todo ? `<span class="kind todo">To-do list</span>` : `<span class="kind view">Read model</span>`}${esc(spaced(n.name))}${erBtn(erId(n.id))}</h2>
       ${n.todo ? `<p style="margin:0">A read model that ${readers.length ? `the ${readers.map(a => esc(spaced(a))).join(" and ")} automation${readers.length > 1 ? "s work" : " works"}` : "an automation works"} from: each item on it is a job to do.</p>` : ""}
       <dl class="kv"><dt>Updated by</dt><dd>${slices(changes.filter(o => o.views.some(v => v.name === n.name)))}</dd>
       <dt>Read in</dt><dd>${slices(viewSlices.filter(o => o.view === n.name))}</dd></dl>
@@ -421,6 +421,15 @@ export function mountBoard(root, M, opts = {}) {
       <dt>Shows</dt><dd>${shows.map(v => esc(spaced(v))).join(", ") || "—"}</dd>
       ${d.wireframe ? `<dt>Wireframe</dt><dd>${esc(d.wireframe)}</dd>` : ""}</dl></div>`;
   }
+
+  // The ER diagram's entity for a sticky or heading: a command, event or read model is itself; a
+  // slice, screen, automation or system shows its slice's first event (a view slice, its read model).
+  function erId(nid) {
+    const isSlice = nid.startsWith("slice:"), n = isSlice ? null : notes.find(x => x.id === nid), s = M.slices[isSlice ? +nid.slice(6) : n?.slice];
+    if (n && ["cmd", "evt", "view"].includes(n.kind)) return `${n.kind}:${n.name}`;
+    return !s ? null : s.kind === "view" ? `view:${s.view}` : s.events[0] ? `evt:${s.events[0].name}` : `cmd:${s.command.name}`;
+  }
+  const erBtn = id => id ? `<button type="button" class="link er-open" data-er="${esc(id)}" title="ER diagram (e)">ER diagram</button>` : "";
 
   let selected = 0, selectedId = null;
   // how: why a person selected it ("click", "link", "move", "jump"), passed to opts.onSelect; none
@@ -458,11 +467,16 @@ export function mountBoard(root, M, opts = {}) {
     return true;
   }
   board.addEventListener("click", e => { const b = e.target.closest("[data-id]"); if (b) select(b.dataset.id, false, "click"); }, on);
-  detail.addEventListener("click", e => { const b = e.target.closest("[data-go]"); if (b) { select(b.dataset.go, true, "link"); focusItem(b.dataset.go); } }, on);
+  detail.addEventListener("click", e => {
+    const er = e.target.closest("[data-er]");
+    if (er) return opts.onEr?.(er.dataset.er);
+    const b = e.target.closest("[data-go]"); if (b) { select(b.dataset.go, true, "link"); focusItem(b.dataset.go); }
+  }, on);
 
   // ---- keyboard: one tab stop for the board. Arrow keys, or h j k l as in Vim, move to the nearest
   // sticky or heading and select it; w and b go to the next and previous slice, gg (or Home) and
-  // G (or End) to the first and last; i asks the page to edit the selection's text (opts.onSelect, "edit"). ----
+  // G (or End) to the first and last; i asks the page to edit the selection's text (opts.onSelect, "edit");
+  // e opens the ER diagram of the selection (opts.onEr, with the entity's id; see er.js). ----
   const items = () => [...board.querySelectorAll("[data-id]")];
   function rove(el) { if (!el) return; items().forEach(b => b.tabIndex = b === el ? 0 : -1); }
   function focusItem(nid) { const el = board.querySelector(`[data-id="${CSS.escape(nid)}"]`); if (el) { rove(el); el.focus({ preventScroll: true }); } }
@@ -481,6 +495,7 @@ export function mountBoard(root, M, opts = {}) {
     if (key === "Home" || key === "End" || gg || key === "G") { next = headAt(key === "Home" || gg ? 0 : M.slices.length - 1); how = "jump"; }
     else if (key === "w" || key === "b") next = headAt(i + (key === "w" ? 1 : -1));
     else if (key === "i") { e.preventDefault(); return opts.onSelect?.(cur.dataset.id, "edit"); }
+    else if (key === "e") { e.preventDefault(); return opts.onEr?.(erId(cur.dataset.id)); }
     else if (DIRS[key]) {
       const [dx, dy] = DIRS[key], c = center(cur);
       let best = Infinity;
@@ -505,6 +520,6 @@ export function mountBoard(root, M, opts = {}) {
   }
   return { select: (name, scroll = true, how) => { const i = M.slices.findIndex(s => s.name === name); if (i >= 0) select("slice:" + i, scroll, how); },
     // A sticky or heading by its id ("slice:3", "3:evt:0"), selected for a page: no onSelect.
-    selectId: (nid, scroll = true) => select(nid, scroll), selectedId: () => selectedId, focus: () => selectedId && focusItem(selectedId),
+    selectId: (nid, scroll = true, how) => select(nid, scroll, how), selectedId: () => selectedId, erId: () => selectedId && erId(selectedId), focus: () => selectedId && focusItem(selectedId),
     destroy: () => ac.abort(), width: W, zoom: () => zoom, selected: () => M.slices[selected]?.name ?? null };
 }

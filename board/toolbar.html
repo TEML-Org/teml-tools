@@ -32,6 +32,9 @@
     <button type="button" class="zoom-fit">Fit</button>
   </div>
   <div class="zoom">
+    <button type="button" class="er-toggle" title="ER diagram of the selection (e)">ER diagram</button>
+  </div>
+  <div class="zoom">
     <button type="button" class="keys-toggle" aria-expanded="false" aria-controls="keys-help" aria-label="Keyboard keys" title="Keyboard keys (?)">?</button>
   </div>
   </div>
@@ -45,3 +48,18 @@
 <button type="button" class="details-rail" hidden><svg width="12" height="12" viewBox="0 0 16 16" aria-hidden="true"><path fill="currentColor" d="M2.5 10.5l5.5-6 5.5 6-1.2 1.1L8 6.9l-4.3 4.7z"/></svg>Show details</button>
 <section class="keys-help" id="keys-help" aria-label="Keyboard keys" hidden><h2>Keys on the board</h2><button type="button" class="keys-close" aria-label="Close">×</button><dl></dl></section>
 <section class="detail" aria-live="polite"></section>
+<dialog class="er" aria-labelledby="er-title">
+  <header class="er-bar">
+    <button type="button" class="er-back" aria-label="Back to the previous entity" title="Back (Backspace)">←</button>
+    <h2 class="er-title" id="er-title"></h2>
+    <fieldset class="er-mode"><legend class="sr-only">Show</legend>
+      <label title="The focus and what it has a line to (l)"><input type="radio" name="er-mode" value="linked" checked> Linked</label>
+      <label title="Also every entity with an identifier of the same name (s)"><input type="radio" name="er-mode" value="keys"> Shares an id<span class="keys-n"></span></label>
+      <label title="Every entity in the model (w)"><input type="radio" name="er-mode" value="whole"> Whole model</label>
+    </fieldset>
+    <button type="button" class="er-board" title="Select it on the board (Shift+Enter)">Show on board</button>
+    <button type="button" class="er-close" aria-label="Close" title="Close (Esc)">×</button>
+  </header>
+  <p class="er-legend"><span><i class="ln flow"></i>handles, results in, updates</span><span><i class="ln type"></i>uses a named type</span><span><i class="row key"></i><i class="ln key"></i>shares an identifier (point at it for lines)</span><span><i class="row shared"></i>same field as this one</span><span class="muted">Click a heading to focus it</span></p>
+  <div class="er-scroll"><div class="er-canvas"></div></div>
+</dialog>

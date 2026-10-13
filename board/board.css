@@ -178,3 +178,58 @@
   .problems .where { font-family: var(--mono); color: var(--muted); }
   .sr-only { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }
   code { font-family: var(--mono); font-size: 0.92em; }
+
+  /* The ER diagram (er.js): a window over the page, entities as tables in columns by kind. */
+  .kind.agg { background: var(--agg); } .kind.type { background: var(--surface); color: var(--ink); border: 1px solid var(--screen-edge); }
+  .detail h2 .er-open { margin-left: auto; font-size: 12.5px; font-weight: 500; text-transform: none; letter-spacing: 0; color: var(--muted); }
+  dialog.er { width: min(1280px, 96vw); height: 90vh; max-width: none; max-height: none; padding: 0; border: 1px solid var(--line); border-radius: 10px; background: var(--surface); color: var(--ink); box-shadow: 0 16px 48px rgba(0,0,0,.3); }
+  dialog.er[open] { display: grid; grid-template-rows: auto auto minmax(0, 1fr); }
+  dialog.er::backdrop { background: rgba(10, 14, 18, .45); }
+  .er-bar { display: flex; align-items: center; gap: 12px; padding: 10px 12px 8px 16px; border-bottom: 1px solid var(--line); }
+  .er-title { flex: 1; min-width: 0; margin: 0; display: flex; align-items: center; gap: 10px; font: 700 18px/1.2 var(--cond); }
+  .er-bar button { font: 500 13px var(--sans); color: var(--ink); background: var(--surface); border: 1px solid var(--line); border-radius: 6px; padding: 5px 11px; cursor: pointer; }
+  .er-bar button:hover:not(:disabled) { background: var(--label-bg); }
+  .er-bar button:disabled { color: var(--muted); cursor: default; opacity: .6; }
+  .er-bar .er-close { border: 0; font-size: 20px; line-height: 1; padding: 4px 8px; color: var(--muted); }
+  .er-mode { display: inline-flex; margin: 0; padding: 0; border: 1px solid var(--line); border-radius: 6px; overflow: hidden; }
+  .er-mode label { display: inline-flex; align-items: center; font: 500 13px var(--sans); padding: 5px 11px; cursor: pointer; white-space: nowrap; color: var(--muted); }
+  .er-mode label + label { border-left: 1px solid var(--line); }
+  .er-mode input { position: absolute; opacity: 0; pointer-events: none; }
+  .er-mode label:has(:checked) { background: var(--label-bg); color: var(--ink); box-shadow: inset 0 -2px var(--focus); }
+  .er-mode label:has(:focus-visible) { outline: 2px solid var(--focus); outline-offset: -2px; }
+  .er-legend { display: flex; flex-wrap: wrap; gap: 6px 18px; margin: 0; padding: 8px 16px; font-size: 12px; color: var(--muted); border-bottom: 1px solid var(--line); }
+  .er-legend span { display: inline-flex; align-items: center; gap: 6px; }
+  .er-legend .ln { width: 22px; border-top: 2px solid var(--hot); }
+  .er-legend .ln.type { border-top: 1.5px solid var(--arrow); }
+  .er-legend .ln.key { border-top: 2px dashed var(--focus); }
+  .er-legend .row { width: 18px; height: 11px; border-radius: 2px; }
+  .er-legend .row.shared { background: color-mix(in srgb, var(--evt) 30%, transparent); }
+  .er-legend .row.key { background: color-mix(in srgb, var(--focus) 22%, transparent); }
+  .er-scroll { overflow: auto; background-color: var(--board); background-image: radial-gradient(var(--dot) 1px, transparent 1.2px); background-size: 18px 18px; border-radius: 0 0 10px 10px; }
+  .er-canvas { position: relative; }
+  .er-canvas svg { position: absolute; inset: 0; pointer-events: none; overflow: visible; }
+  .er-canvas path { fill: none; stroke: var(--arrow); stroke-width: 1.4; opacity: .55; }
+  .er-canvas path.type { stroke-width: 1.1; }
+  .er-canvas path.key { stroke: var(--focus); stroke-dasharray: 5 4; opacity: .9; display: none; }
+  .er-canvas path.key.same { display: inline; }
+  .er-canvas path.hot { stroke: var(--hot); stroke-width: 2; opacity: 1; }
+  .er-canvas path.key.hot { stroke: var(--focus); stroke-width: 1.6; }
+  .er-canvas marker path { fill: var(--arrow); stroke: none; opacity: 1; }
+  .ent { position: absolute; z-index: 1; box-sizing: border-box; display: flex; flex-direction: column; background: var(--surface); border: 1px solid var(--line); border-radius: 7px; overflow: hidden; box-shadow: 0 1px 2px rgba(0,0,0,.06); font-size: 12.5px; }
+  .ent-head { display: flex; flex-direction: column; justify-content: center; height: 40px; flex: none; box-sizing: border-box; padding: 3px 10px; text-align: left; border: 0; cursor: pointer; color: var(--note-ink); font: inherit; }
+  .ent-head small { font: 500 10px/1 var(--sans); text-transform: uppercase; letter-spacing: .07em; opacity: .75; }
+  .ent-head b { font: 600 14px/1.25 var(--cond); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+  .ent.agg .ent-head { background: var(--agg); } .ent.cmd .ent-head { background: var(--cmd); } .ent.evt .ent-head { background: var(--evt); } .ent.view .ent-head { background: var(--view); }
+  .ent.type .ent-head { background: var(--label-bg); color: var(--ink); border-bottom: 1px solid var(--line); }
+  .ent ul { list-style: none; margin: 0; padding: 0 0 8px; }
+  .ent li { display: flex; justify-content: space-between; gap: 8px; height: 22px; align-items: center; padding: 0 10px; white-space: nowrap; }
+  .ent li .pn { overflow: hidden; text-overflow: ellipsis; }
+  .ent li .ty { font: 11.5px var(--mono); color: var(--muted); }
+  .ent li.none { color: var(--muted); font-style: italic; }
+  .ent li.enum .pn { font: 11.5px var(--mono); }
+  .ent li.shared { background: color-mix(in srgb, var(--evt) 22%, transparent); }
+  .ent li.key { background: color-mix(in srgb, var(--focus) 18%, transparent); font-weight: 600; }
+  .ent li.same { outline: 1.5px solid var(--hot); outline-offset: -1.5px; }
+  .ent.focus { border: 2px solid var(--hot); box-shadow: 0 4px 16px rgba(0,0,0,.18); z-index: 2; }
+  .ent.dim { opacity: .4; }
+  .ent.dim:hover { opacity: .8; }
