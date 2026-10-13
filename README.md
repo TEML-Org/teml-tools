@@ -86,7 +86,7 @@ import { parse } from "./teml-core.mjs";
 const { data, model, problems, lineAt, include, elements, elementAt } = parse(text, { parts });
 ```
 
-- `problems`: `{ level, code, where, message, line, col, file }`. `level` is `"error"` or `"warning"`; `code` is a rule from spec §14 (`E1`–`E8`, `W1`–`W5`) or `YAML` for a syntax error; `where` is a path such as `slices.BookRoom.agg`; `file` is set only for a problem in a part.
+- `problems`: `{ level, code, where, message, line, col, file }`. `level` is `"error"` or `"warning"`; `code` is a rule from spec §14 (`E1`–`E8`, `W1`–`W7`) or `YAML` for a syntax error; `where` is a path such as `slices.BookRoom.agg`; `file` is set only for a problem in a part.
 - `model`: `null` only when the YAML doesn't parse. A document with errors still gets a model, built from whatever is usable, so a board can draw as far as it can.
 - `data`: the parsed YAML, merged with its parts. `lineAt(path)` gives the line and column of a path into it, such as `["slices", 2, "BookRoom", "agg"]`, and the `file` when the path is in a part.
 - `elements()`: where each slice's stickies are written, by the model's slice index: `[{ el, line, col, end, file }]`. `el` is `"slice"`, then `"trig"`, `"cmd"`, `"evt:0"`… and `"view:0"`… for a change slice, or `"view"` and `"read:0"`… for a view slice, numbered as the model numbers them; `line` is where its text starts (at its key, such as `command:`) and `end` the line it ends on. `elementAt(line)` gives the innermost element written on a line of the root file, as `{ index, el }`, or `null`. The viewer uses them to keep the editor and the board on the same element.
@@ -99,13 +99,15 @@ The contract between parsing and drawing. Names are as written in the document; 
 ```
 {
   apiVersion: string | null,  compliant: boolean,  metadata: { name?, description?, … },
-  types, actors, aggs, views, automations:  [{ name, body }]   // body as written: props, or a list in a sketch
-  screens:  [{ name, actor, description, wireframe }]
-  systems:  [{ name, description }]
+  types, actors, aggs, views:  [{ name, body }]   // body as written: props, or a list in a sketch
+  automations:  [{ name, body, calls: [endpoint] }]
+  screens:  [{ name, actor, description, wireframe, calls: [endpoint] }]
+  systems:  [{ name, description, calls: [endpoint] }]
   slices: [
     // change slice
     { kind: "change", name, status, existing, meta, description, specs,
       agg, trigger: { kind: "screen" | "automation" | "system", name } | null,
+      api: string | null,                            // the endpoint that issues the command (§12.8)
       command: { name, props, inferred },            // inferred: named after the slice
       events: [{ name, props }],
       views:  [{ name, touched: [prop] }] },
@@ -151,6 +153,7 @@ A framework-free web component. One script, with the YAML parser bundled in, is 
 - **Following the source:** `board.selection` is the current `{ index, slice, element }`. `board.show(selection)` selects one for the page, firing nothing, and returns `false` when its slice is in another epic; `board.at(line)` is the element written on a line of the root file; `board.locate(selection)` is where it is written; `board.focusSelection()` moves the keyboard focus to it.
 - **Export:** the toolbar's **SVG** and **PNG** buttons download the board, named after the model. From script, `board.toSVG()` returns SVG text and `board.toPNG()` resolves to a PNG `Blob`. Exports always use the light colours, include every slice whatever the zoom, and leave out selection highlights. A PNG is drawn at up to 2x, scaled down for very large boards to stay within the canvas size browsers allow. An SVG opened as an image can't load web fonts, so its text uses system fonts; long names wrap to a third line before they are cut.
 - **ER diagram:** the toolbar's **ER diagram** button, a details panel's **ER diagram** link, a click on an aggregate's name there, or the `e` key opens a window showing the selection as an entity: its props and types, with lines to what it connects to. Aggregates handle commands, commands result in events, events update read models, and props point at the named types they use (`board/er.js`). A slice, screen, automation or external system opens its slice's first event; a view slice opens its read model. **Linked** (`l`) shows the focus and what it has a line to, plus an event's aggregate and an aggregate's events. **Shares an id** (`s`) adds every entity with an identifier (type `g`) of the same name, such as every event carrying `bookingId`; pointing at an identifier draws its lines. **Whole model** (`w`) shows every entity, with the unrelated ones faded. In each view, rows with the focus's identifiers are marked blue, and rows with the same name and type as one of its fields are marked orange. Clicking a heading focuses that entity; ← or Backspace goes back to the previous one, **Show on board** (Shift+Enter) selects it on the board, and Esc closes. `board.showEr(id)` opens it from script on `"evt:RoomBooked"`, `"agg:BookingAgg"` and so on, or on the selection.
+- **API calls (spec §12.8):** a screen, automation or external system whose `calls` include a slice's `api` is drawn in that slice with a line to its command, like a trigger. It takes the trigger's place when the slice has none, and stands beside it when another one is the trigger. Endpoints match as `apiKey()` in teml-core says: method case, spacing and the names of `{…}` parameters don't matter. A slice's details show its API and who else calls it; a caller's details list its calls, each linked to the command it issues or marked "outside the model". Find a slice also finds a slice by its endpoint.
 - **Keyboard:** the board is one tab stop. Arrow keys, or h j k l as in Vim, move to the nearest sticky or slice heading and select it; w and b go to the next and previous slice, gg (or Home) and G (or End) to the first and last; `e` opens the ER diagram; `/` goes to Find a slice; `?`, or the toolbar's **?** button, lists the keys. `board.moreKeys = [[keys, what], …]` adds a page's own keys to that list. Each sticky's accessible name gives its kind, name, lane and slice.
 - **Styling:** it draws inside a shadow root, so page styles don't leak in. Colours are CSS custom properties (see `board/tokens.css`), which a page can override on the element, such as `teml-board { --cmd: #7ab; }`. It uses IBM Plex when the page loads it, and system fonts otherwise.
 

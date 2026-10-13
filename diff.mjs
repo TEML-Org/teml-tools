@@ -68,6 +68,7 @@ function sliceDetails(b, a) {
   if (a.kind === "change" && b.kind === "change") {
     if (!same(b.agg, a.agg)) d.push(`aggregate: ${b.agg ?? "none"} → ${a.agg ?? "none"}`);
     if (!same(b.trigger, a.trigger)) d.push(`trigger: ${ref(b.trigger)} → ${ref(a.trigger)}`);
+    if (!same(b.api, a.api)) d.push(`api: ${b.api ? code(b.api) : "none"} → ${a.api ? code(a.api) : "none"}`);
     if (b.command.name !== a.command.name) d.push(`command: \`${b.command.name}\` → \`${a.command.name}\``);
     else if (!same(b.command.props, a.command.props)) d.push(`command ${code(a.command.name)}: ${propChanges(b.command.props, a.command.props)}`);
     const be = byName(b.events), ae = byName(a.events), bv = byName(b.views), av = byName(a.views);
@@ -120,7 +121,11 @@ export function diff(before, after) {
   const PROPS = ["types", "aggs", "views"];
   const sections = SECTIONS.map(k => {
     const c = compare(B[k] ?? [], A[k] ?? []), bk = byName(B[k] ?? []), ak = byName(A[k] ?? []);
-    const details = PROPS.includes(k) ? c.changed.map(n => `${code(n)}: ${propChanges(bk.get(n).body, ak.get(n).body)}`) : [];
+    // Screens, automations and systems: the endpoints they call (§12.8), call by call.
+    const calls = n => { const bc = bk.get(n).calls ?? [], ac = ak.get(n).calls ?? [], add = ac.filter(x => !bc.includes(x)), rem = bc.filter(x => !ac.includes(x));
+      return add.length || rem.length ? [`${code(n)}: calls ${[add.length && `added ${add.map(code).join(", ")}`, rem.length && `removed ${rem.map(code).join(", ")}`].filter(Boolean).join("; ")}`] : []; };
+    const details = PROPS.includes(k) ? c.changed.map(n => `${code(n)}: ${propChanges(bk.get(n).body, ak.get(n).body)}`)
+      : ["screens", "systems", "automations"].includes(k) ? c.changed.flatMap(calls) : [];
     return { section: k, ...c, details };
   }).filter(c => c.added.length || c.removed.length || c.changed.length);
   // The slices in both, in timeline order: a different order moves columns on the board.

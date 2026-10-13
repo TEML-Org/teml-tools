@@ -5,6 +5,8 @@
 // opts.changes, a diff() result from diff.mjs, marks the slices added or changed since a base
 // version; the SVG export leaves the marks out. With opts.baseAfter the base is the later version,
 // the diff runs from this one to it, and the slices it changes or removes are marked.
+import { apiKey } from "../teml-core.mjs";
+
 const NOTE_W = 140, NOTE_H = 54, GAP = 12, PAD = 16, LABEL_W = 136, SUB_GAP = 40, HEAD_H = 64;
 const COL_W = NOTE_W * 2 + SUB_GAP + 44;
 // Slice metadata (§12.7) sits under each heading, one row per entry; the headings grow to the longest.
@@ -40,6 +42,17 @@ export function facts(M) {
 export const todoViews = M => new Set(M.slices.filter(s => s.kind === "view" && s.readBy.some(r => r.kind === "automation")).map(s => s.view));
 const noteKind = n => (n.todo ? "todo" : n.kind);
 
+// §12.8: who calls each endpoint, keyed by apiKey: [{ kind: "screen" | "automation" | "system", name }].
+export function callersByApi(M) {
+  const m = new Map();
+  for (const [kind, list] of [["screen", M.screens], ["automation", M.automations], ["system", M.systems]])
+    for (const c of list ?? []) for (const e of c.calls ?? []) {
+      const k = apiKey(e), at = m.get(k) ?? m.set(k, []).get(k);
+      if (!at.some(x => x.kind === kind && x.name === c.name)) at.push({ kind, name: c.name });
+    }
+  return m;
+}
+
 // Slices matching a search, best first: names that start with it, then names that contain it,
 // then slices with a command, event, read model, screen or automation that does, or a meta value
 // (an epic, a story number). Case and spaces are ignored, so "book room" finds BookRoom. Each match:
@@ -50,7 +63,7 @@ export function findSlices(M, query, limit = 8) {
   if (!q) return [];
   const parts = s => [...(s.kind === "view"
     ? [["Read model", s.view], ...s.readBy.map(r => [kindName(r.kind), r.name])]
-    : [["Command", s.command.name], ...s.events.map(e => ["Event", e.name]), ...s.views.map(v => ["Read model", v.name]),
+    : [["Command", s.command.name], ...(s.api ? [["API", s.api]] : []), ...s.events.map(e => ["Event", e.name]), ...s.views.map(v => ["Read model", v.name]),
       ...(s.trigger ? [[kindName(s.trigger.kind), s.trigger.name]] : [])]).map(([k, n]) => [k, n, spaced(n)]),
     ...(s.meta ?? []).map(m => [m.key, m.value, m.value])];
   const scored = M.slices.map((s, index) => {
@@ -68,7 +81,7 @@ export function layout(M) {
   const screenActor = new Map(M.screens.map(s => [s.name, s.actor]));
   const actorLane = name => (screenActor.get(name) ? "actor:" + screenActor.get(name) : "screens");
   const triggerLane = t => (t.kind === "automation" ? "automation" : t.kind === "system" ? "sys:" + t.name : actorLane(t.name));
-  const todos = todoViews(M);
+  const todos = todoViews(M), callers = callersByApi(M);
 
   // ---- placement: every note gets a lane and a sub-column, then stacks ----
   const notes = [], edges = [];
@@ -87,8 +100,12 @@ export function layout(M) {
       return;
     }
     const trig = s.trigger ? put({ id: `${i}:trig`, kind: s.trigger.kind, name: s.trigger.name, slice: i }, triggerLane(s.trigger), 0) : null;
+    // Others calling the slice's api (§12.8) issue its command too: beside the trigger, or in its place.
+    const called = !s.api ? [] : (callers.get(apiKey(s.api)) ?? []).filter(c => !(s.trigger && c.kind === s.trigger.kind && c.name === s.trigger.name))
+      .map((c, k) => put({ id: `${i}:call:${k}`, kind: c.kind, name: c.name, slice: i, call: s.api }, triggerLane(c), trig ? 1 : 0));
     const cmd = put({ id: `${i}:cmd`, kind: "cmd", name: s.command.name, slice: i, inferred: s.command.inferred }, "mid", 0);
     if (trig) edges.push({ a: trig, b: cmd, t: "down" });
+    called.forEach(c => edges.push({ a: c, b: cmd, t: "down" }));
     const evs = s.events.map((e, k) => put({ id: `${i}:evt:${k}`, kind: "evt", name: e.name, slice: i, ev: e }, s.agg ? "agg:" + s.agg : "noagg", 0));
     evs.forEach(e => edges.push({ a: cmd, b: e, t: "down" }));
     const vs = s.views.map((v, k) => put({ id: `${i}:view:${k}`, kind: "view", name: v.name, slice: i, ref: v, todo: todos.has(v.name) }, "mid", 1));
@@ -294,7 +311,7 @@ export function mountBoard(root, M, opts = {}) {
   });
   notes.forEach(n => {
     const k = n.kind === "automation" ? `${GEAR}${KIND.automation}` : n.kind === "system" ? `${PLUG}${KIND.system}` : n.todo ? `${CHECKS}${KIND.todo}` : n.inferred ? "Command · inferred" : esc(kindName(n.kind));
-    const label = `${n.inferred ? "Inferred command" : kindName(noteKind(n))} ${spaced(n.name)}, in ${laneLabel.get(n.lane)}, slice ${spaced(M.slices[n.slice].name)}`;
+    const label = `${n.inferred ? "Inferred command" : kindName(noteKind(n))} ${spaced(n.name)}${n.call ? `, calls ${n.call}` : ""}, in ${laneLabel.get(n.lane)}, slice ${spaced(M.slices[n.slice].name)}`;
     html += `<button type="button" class="note ${esc(noteKind(n))}${n.inferred ? " inferred" : ""}${isDeclined(M, n) ? " declined" : ""}" data-id="${n.id}" data-slice="${n.slice}" tabindex="-1" aria-label="${esc(label)}" style="left:${n.x}px;top:${n.y}px;width:${NOTE_W}px;height:${NOTE_H}px"><span class="k" aria-hidden="true">${k}</span><span class="nm" aria-hidden="true">${esc(spaced(n.name))}</span></button>`;
   });
   html += `<svg width="${W}" height="${H}" viewBox="0 0 ${W} ${H}" aria-hidden="true"><defs>
@@ -360,6 +377,16 @@ export function mountBoard(root, M, opts = {}) {
   const triggerText = (t, nid) => t.kind === "automation" ? `Automation ${sel(nid, spaced(t.name))}`
     : t.kind === "system" ? `External system ${sel(nid, spaced(t.name))} <span class="muted">(calls our API)</span>`
     : `Screen ${sel(nid, spaced(t.name))}${who(t.name)}`;
+  // §12.8: a caller's calls, each as the command it issues (a call into the model) or as outside it.
+  const apiSlice = new Map(changes.filter(o => o.api).map(o => [apiKey(o.api), o]));
+  const callsOf = (kind, name) => ((kind === "screen" ? M.screens : kind === "system" ? M.systems : M.automations).find(x => x.name === name)?.calls ?? []);
+  const callsHtml = (kind, name) => {
+    const cs = callsOf(kind, name);
+    return !cs.length ? "" : `<dt>Calls</dt><dd><ul class="calls">${cs.map(c => { const o = apiSlice.get(apiKey(c));
+      return `<li><code>${esc(c)}</code> ${o ? `→ ${sel(`${sliceOf(o)}:cmd`, spaced(o.command.name))}` : `<span class="muted">outside the model</span>`}</li>`; }).join("")}</ul></dd>`;
+  };
+  // Slices a caller issues the command of: by trigger, or by calling their api.
+  const issuedBy = (kind, name) => changes.filter(o => (o.trigger?.kind === kind && o.trigger.name === name) || (o.api && callsOf(kind, name).some(c => apiKey(c) === apiKey(o.api))));
   function sliceSummary(s) {
     const i = sliceOf(s);
     const head = `<h2><span class="kind slice">${s.kind === "view" ? "View slice" : "Slice"}</span>${esc(spaced(s.name))}${erBtn(erId("slice:" + i))}</h2>`;
@@ -373,6 +400,8 @@ export function mountBoard(root, M, opts = {}) {
         <dt>Read by</dt><dd>${s.readBy.map((r, k) => triggerText(r, `${i}:read:${k}`)).join("<br>") || "—"}</dd></dl><div><h3>Specs</h3>${specsHtml(s)}</div></div>`;
     return `<div class="panel">${head}<dl class="kv">${meta}
       <dt>Aggregate</dt><dd>${s.agg ? `<button type="button" class="link" data-er="agg:${esc(s.agg)}" title="ER diagram">${esc(s.agg)}</button>` : "—"}</dd><dt>Trigger</dt><dd>${s.trigger ? triggerText(s.trigger, `${i}:trig`) : '<span class="muted">Unspecified</span>'}</dd>
+      ${s.api ? `<dt>API</dt><dd><code>${esc(s.api)}</code></dd>` : ""}${(() => { const cs = notes.filter(x => x.slice === i && x.call);
+        return cs.length ? `<dt>${s.trigger ? "Also called by" : "Called by"}</dt><dd>${cs.map(c => triggerText(c, c.id)).join("<br>")}</dd>` : ""; })()}
       <dt>Command</dt><dd>${sel(`${i}:cmd`, spaced(s.command.name))}${s.command.inferred ? ' <span class="muted">(inferred from the slice name)</span>' : ""}</dd>
       <dt>Event${s.events.length > 1 ? "s" : ""}</dt><dd>${s.events.map((e, k) => sel(`${i}:evt:${k}`, spaced(e.name))).join(", ") || "—"}</dd>
       <dt>Updates</dt><dd>${s.views.map((v, k) => sel(`${i}:view:${k}`, spaced(v.name))).join(", ") || "—"}</dd></dl>
@@ -397,19 +426,19 @@ export function mountBoard(root, M, opts = {}) {
     if (n.kind === "automation") {
       const d = automationDef(n.name) ?? {};
       const reads = viewSlices.filter(o => o.readBy.some(r => r.kind === "automation" && r.name === n.name)).map(o => o.view);
-      const issues = changes.filter(o => o.trigger?.kind === "automation" && o.trigger.name === n.name).map(o => o.command.name);
+      const issues = issuedBy("automation", n.name).map(o => o.command.name);
       return `<div class="panel"><h2><span class="kind automation">Automation</span>${esc(spaced(n.name))}</h2>
       ${d.description ? `<p style="margin:0">${esc(d.description)}</p>` : ""}
       <dl class="kv">${d.schedule ? `<dt>Schedule</dt><dd>${esc(d.schedule)}</dd>` : ""}
       ${reads.length ? `<dt>Reads</dt><dd>${reads.map(v => esc(spaced(v))).join(", ")}</dd>` : ""}
-      <dt>Issues</dt><dd>${issues.map(c => esc(spaced(c))).join(", ") || "—"}</dd></dl></div>`;
+      <dt>Issues</dt><dd>${issues.map(c => esc(spaced(c))).join(", ") || "—"}</dd>${callsHtml("automation", n.name)}</dl></div>`;
     }
     if (n.kind === "system") {
       const d = systemDef(n.name) ?? {};
-      const issues = changes.filter(o => o.trigger?.kind === "system" && o.trigger.name === n.name).map(o => o.command.name);
+      const issues = issuedBy("system", n.name).map(o => o.command.name);
       return `<div class="panel"><h2><span class="kind system">External system</span>${esc(spaced(n.name))}</h2>
       ${d.description ? `<p style="margin:0">${esc(d.description)}</p>` : ""}
-      <dl class="kv"><dt>Calls our API to issue</dt><dd>${issues.map(c => esc(spaced(c))).join(", ") || "—"}</dd></dl>
+      <dl class="kv"><dt>Calls our API to issue</dt><dd>${issues.map(c => esc(spaced(c))).join(", ") || "—"}</dd>${callsHtml("system", n.name)}</dl>
       <p class="muted" style="margin:0">The system can't add events to our model. Its call issues our command, and the events that follow are ours.</p></div>`;
     }
     const d = screenDef(n.name) ?? {};
@@ -417,7 +446,7 @@ export function mountBoard(root, M, opts = {}) {
     return `<div class="panel"><h2><span class="kind screen">Screen</span>${esc(spaced(n.name))}</h2>
       ${d.description ? `<p style="margin:0">${esc(d.description)}</p>` : ""}
       <dl class="kv"><dt>Actor</dt><dd>${esc(d.actor ? spaced(d.actor) : "—")}</dd>
-      <dt>Issues</dt><dd>${slices(changes.filter(o => o.trigger?.kind === "screen" && o.trigger.name === n.name))}</dd>
+      <dt>Issues</dt><dd>${slices(issuedBy("screen", n.name))}</dd>${callsHtml("screen", n.name)}
       <dt>Shows</dt><dd>${shows.map(v => esc(spaced(v))).join(", ") || "—"}</dd>
       ${d.wireframe ? `<dt>Wireframe</dt><dd>${esc(d.wireframe)}</dd>` : ""}</dl></div>`;
   }

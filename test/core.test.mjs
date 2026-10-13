@@ -176,3 +176,43 @@ test("elements() of a model split across files name the part, and elementAt read
   assert.deepEqual(r.elementAt(4), { index: 0, el: "slice" });
   assert.deepEqual(r.elementAt(2), null);
 });
+
+test("api and calls (§12.8): shapes, matching endpoints, and W6 / W7", () => {
+  const doc = `apiVersion: teml.org/v-alpha-003
+metadata: { name: Calls }
+screens:
+  - Form: { calls: [post  /orders, GET /reports, 3] }
+  - Other: { calls: [POST /elsewhere] }
+automations:
+  - Bot: { calls: POST /x }
+slices:
+  - Place:
+      trigger: { screen: Other }
+      api: POST /orders
+      events: [ { Placed: { id: g } } ]
+  - Ship:
+      api: POST /orders/{id}/shipment
+      events: [ { Shipped: { id: g } } ]
+  - Again:
+      api: POST /orders/{orderId}/shipment
+      events: [ { Again: { id: g } } ]
+  - Bad:
+      api: 5
+      events: [ { Bad: { id: g } } ]
+`;
+  const r = parse(doc), at = code => r.problems.filter(p => p.code === code).map(p => p.where);
+  assert.deepEqual(at("E5").sort(), ["automations.Bot.calls", "screens.Form.calls[2]", "slices.Bad.api"]);
+  assert.deepEqual(at("E2"), ["slices.Again.api"]);
+  assert.deepEqual(at("W6"), ["screens.Form.calls[0]"]);
+  assert.deepEqual(at("W7"), ["slices.Place.trigger"]);
+  assert.equal(r.model.slices[0].api, "POST /orders");
+  assert.deepEqual(r.model.screens[0].calls, ["post  /orders", "GET /reports"]);
+  assert.deepEqual(r.model.automations[0].calls, []);
+});
+
+test("a call into the model counts as a reference, and the hotel's calls agree with its triggers", () => {
+  const r = parse(read(here("../spec/Examples/features/api-calls.teml.yaml")));
+  assert.deepEqual(r.problems, []);
+  const hotel = parse(read(here("../spec/Examples/hotel.teml.yaml")));
+  assert.deepEqual(hotel.problems.filter(p => ["W6", "W7"].includes(p.code)), []);
+});

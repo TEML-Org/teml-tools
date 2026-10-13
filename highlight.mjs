@@ -7,7 +7,7 @@ import { todoViews } from "./board/board.js";
 // Keys that TEML defines (spec §4–13); anything else in a key position is a property.
 const KEYWORDS = new Set([
   "apiVersion", "metadata", "include", "types", "actors", "screens", "systems", "automations", "aggs", "views", "slices",
-  "agg", "trigger", "command", "events", "view", "readBy", "meta", "status", "existing", "description", "specs",
+  "agg", "trigger", "api", "calls", "command", "events", "view", "readBy", "meta", "status", "existing", "description", "specs",
   "screen", "automation", "system", "actor", "wireframe", "schedule", "enum", "name", "version",
   "given", "when", "then", "error",
 ]);
@@ -68,6 +68,13 @@ export function highlight(text, kinds = new Map()) {
       const heading = section === "slices" && dash === itemIndent && dash >= 0;
       out = span(/\S/.test(lead) ? "p" : "", lead) + span(heading ? "n n-slice" : word(key, true), key) + span("p", colon);
       rest = line.slice(m[0].length);
+    }
+    // A plain value, such as an endpoint (POST /orders/{id}/shipment), is one word up to a comment,
+    // braces and all; only a value that starts with { or [ is a flow collection.
+    const plain = rest.match(/^(\s*(?:-\s+)*)([^\s{}[\]"'#-][^#]*?|-[^\s#][^#]*?)(\s*)((?:\s#.*)?)$/);
+    if (plain && /[{}[\],]/.test(plain[2]) && !/:\s/.test(plain[2])) {
+      const [, lead, value, gap, comment] = plain;
+      return out + span(/\S/.test(lead) ? "p" : "", lead) + span(word(value, false), value) + esc(gap) + (comment ? span("cmt", comment) : "");
     }
     // The rest: a value, a flow collection ({ a: b }, [a, b]) or a comment.
     const tokens = [];
