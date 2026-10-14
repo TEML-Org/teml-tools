@@ -152,24 +152,3 @@ test("slice metadata grows the headings to the longest list, and draws in the ex
   assert.match(svg, />LIB-42</);
   assert.match(svg, />x\.example\/LIB-42</);
 });
-
-test("callers from calls (§12.8): drawn into the slice whose api they call, beside or instead of the trigger", () => {
-  const L = layout(parse(read(here("../spec/Examples/features/api-calls.teml.yaml"))).model);
-  const calls = L.notes.filter(n => n.call);
-  assert.deepEqual(calls.map(n => `${n.id} ${n.kind} ${n.name}`), ["2:call:0 automation ShipmentBooker", "3:call:0 system Carrier"]);
-  for (const c of calls) {
-    assert.equal(c.sub, 0, "no trigger, so the caller takes its place");
-    assert.ok(L.edges.some(e => e.a === c && e.b.id === `${c.slice}:cmd`));
-  }
-  // The hotel's callers are all its triggers, so nothing is drawn twice.
-  assert.equal(layout(parse(hotel).model).notes.filter(n => n.call).length, 0);
-  // A second caller sits beside the trigger.
-  const two = parse(`apiVersion: teml.org/v-alpha-003
-metadata: { name: Two }
-screens: [ { A: { calls: [POST /x] } }, { B: { calls: [POST /x] } } ]
-slices:
-  - X: { trigger: { screen: A }, api: POST /x, events: [ { Xed: { id: g } } ] }
-`).model;
-  const n = layout(two).notes.find(x => x.call);
-  assert.deepEqual([n.name, n.sub], ["B", 1]);
-});

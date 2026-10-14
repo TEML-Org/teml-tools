@@ -159,9 +159,7 @@ class TemlBoard extends HTMLElement {
   }
   locate(sel) {
     const list = this.#elements()[this.#indexOf(sel)] ?? [];
-    // A caller drawn from its calls (call:k) is written in the caller's list; the slice's api is the nearest.
-    const el = /^call:/.test(sel.element ?? "") ? "api" : sel.element ?? "slice";
-    return list.find(s => s.el === el) ?? list.find(s => s.el === "slice") ?? null;
+    return list.find(s => s.el === (sel.element ?? "slice")) ?? list.find(s => s.el === "slice") ?? null;
   }
   at(line) {
     const r = this.#elementAt(line), s = r && this.#model?.slices[r.index];

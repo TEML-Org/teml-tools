@@ -46,16 +46,6 @@ const DEMOS = [
     ],
   },
   {
-    key: "calls", tab: "API calls", file: ex("features/api-calls.teml.yaml"), select: "BookShipment",
-    title: "Who calls which endpoint",
-    intro: "Each change slice names the endpoint of our API that issues its command, and each screen, automation and external system lists the endpoints it calls. A call to one of our endpoints is drawn like a trigger, so a slice can get its caller from the calls alone.",
-    notice: [
-      "<b>Book Shipment</b> has no trigger of its own: the <b>Shipment Booker</b> calls its endpoint, so the board draws the line from the automation.",
-      "Click the <b>Shipment Booker</b>: its details list both calls, one to our Book Shipment command and one to the carrier's API, outside the model.",
-      "<b>Record Delivery</b> gets its caller the same way, from the <b>Carrier</b>'s webhook call.",
-    ],
-  },
-  {
     key: "hotel", tab: "Full model: hotel", file: ex("hotel.teml.yaml"), select: "RecordPayment",
     title: "Everything together: the hotel",
     intro: "The classic Event Modeling hotel example, with four actors, five view slices, two automations, and a payment provider that calls our API.",
