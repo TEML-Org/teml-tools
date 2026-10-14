@@ -26,12 +26,17 @@ __CSS__
   #compare[hidden] { display: none; }
   #compare select { font: inherit; color: var(--ink); background: var(--page); border: 1px solid var(--line); border-radius: 4px; padding: 1px 4px; margin: 0 2px; }
   #compare .link { font: inherit; color: var(--ink); background: none; border: 0; padding: 0; text-decoration: underline; text-underline-offset: 2px; cursor: pointer; }
-  #tag-form { display: flex; flex-wrap: wrap; align-items: center; gap: 6px 8px; flex-basis: 100%; margin: -4px 0 0; padding: 6px 10px; font-size: 13px; border-left: 3px solid var(--changed); background: var(--label-bg); border-radius: 4px; }
-  #tag-form .link { font: inherit; color: var(--ink); background: none; border: 0; padding: 0; text-decoration: underline; text-underline-offset: 2px; cursor: pointer; }
-  #tag-form[hidden] { display: none; }
-  #tag-form input { font: inherit; color: var(--ink); background: var(--page); border: 1px solid var(--line); border-radius: 4px; padding: 2px 6px; width: 16em; }
-  #tag-form button[type="submit"] { font: 500 13px var(--sans); color: var(--page); background: var(--ink); border: 0; border-radius: 4px; padding: 3px 10px; cursor: pointer; }
-  #tag-form input:focus-visible, #tag-form button:focus-visible, #compare .link:focus-visible { outline: 2px solid var(--focus); outline-offset: 1px; }
+  #tag-form, .gh-form { display: flex; flex-wrap: wrap; align-items: center; gap: 6px 8px; flex-basis: 100%; margin: -4px 0 0; padding: 6px 10px; font-size: 13px; border-left: 3px solid var(--changed); background: var(--label-bg); border-radius: 4px; }
+  #tag-form .link, .gh-form .link { font: inherit; color: var(--ink); background: none; border: 0; padding: 0; text-decoration: underline; text-underline-offset: 2px; cursor: pointer; }
+  #tag-form[hidden], .gh-form[hidden], .gh-form [hidden] { display: none; }
+  #tag-form input, .gh-form input:not([type="checkbox"]) { font: inherit; color: var(--ink); background: var(--page); border: 1px solid var(--line); border-radius: 4px; padding: 2px 6px; width: 16em; }
+  #tag-form button[type="submit"], .gh-form button[type="submit"] { font: 500 13px var(--sans); color: var(--page); background: var(--ink); border: 0; border-radius: 4px; padding: 3px 10px; cursor: pointer; }
+  .gh-form { margin: 0; border-left-color: var(--focus); }
+  .gh-form #gh-url { width: min(38em, 100%); }
+  .gh-form label:has(input[type="checkbox"]) { display: inline-flex; align-items: center; gap: 4px; }
+  .gh-form small { flex-basis: 100%; color: var(--muted); }
+  .gh-form a, #status a { color: var(--ink); text-underline-offset: 2px; }
+  #tag-form input:focus-visible, #tag-form button:focus-visible, #compare .link:focus-visible, .gh-form input:focus-visible, .gh-form button:focus-visible { outline: 2px solid var(--focus); outline-offset: 1px; }
 
   .main { display: grid; grid-template-columns: minmax(240px, var(--source-w, 38%)) auto minmax(0, 1fr); min-height: 0; }
   .editor { display: grid; grid-template-rows: minmax(0, 1fr) auto; min-height: 0; border-right: 1px solid var(--line); background: var(--surface); }
@@ -133,6 +138,7 @@ __HIGHLIGHT__
       <label class="sr-only" for="examples">Load an example</label>
       <select id="examples"><option value="">Examples…</option></select>
       <button type="button" class="btn" id="open">Open file…</button>
+      <button type="button" class="btn" id="open-gh" aria-controls="gh-form" aria-expanded="false">Open from GitHub…</button>
       <button type="button" class="btn" id="save" title="Save the source to a file (Ctrl+S or ⌘S)">Save</button>
       <input type="file" id="file" accept=".yaml,.yml,.teml,text/yaml,text/plain" multiple hidden>
       <button type="button" class="btn" id="compare-file" title="Mark what changed since an earlier version of this model">Compare with file…</button>
@@ -142,6 +148,19 @@ __HIGHLIGHT__
     <p id="status" role="status"></p>
     <p id="compare" hidden><span id="compare-text"></span> <label class="sr-only" for="other-when">The other version comes</label><select id="other-when"><option value="before">Other is before yours</option><option value="after">Other is after yours</option></select> <span id="compare-counts"></span> <button type="button" class="link" id="tag-open" hidden aria-controls="tag-form" aria-expanded="false"></button> <button type="button" class="link" id="stop-compare">Stop comparing</button></p>
     <form id="tag-form" hidden><label for="tag-epic">Epic for <span id="tag-what"></span></label> <input id="tag-epic" list="tag-epics" autocomplete="off" required placeholder="Epic name, such as Dealer offers"><datalist id="tag-epics"></datalist> <button type="submit" id="tag-go">Tag</button> <button type="button" class="link" id="tag-cancel">Cancel</button></form>
+    <form id="gh-form" class="gh-form" hidden>
+      <label for="gh-url">GitHub file</label> <input id="gh-url" type="url" required placeholder="https://github.com/owner/repo/blob/main/model.teml.yaml">
+      <span class="gh-token"><label for="gh-token">Token</label> <input id="gh-token" type="password" autocomplete="off" placeholder="github_pat_…"> <label><input type="checkbox" class="gh-remember"> Remember in this browser</label></span>
+      <button type="submit">Open</button> <button type="button" class="link gh-forget" hidden>Forget token</button> <button type="button" class="link" id="gh-cancel">Cancel</button>
+      <small class="gh-help">Paste the file's link from GitHub. A private repository needs a <a href="https://github.com/settings/personal-access-tokens/new" target="_blank" rel="noopener">fine-grained token</a> with read and write access to its Contents. The token stays in this browser and is sent only to GitHub (api.github.com), as is the model.</small>
+    </form>
+    <form id="commit-form" class="gh-form" hidden>
+      <span>Commit <b id="commit-file"></b> to</span> <label class="sr-only" for="commit-branch">Branch</label><input id="commit-branch" required autocomplete="off" spellcheck="false" placeholder="branch">
+      <label class="sr-only" for="commit-msg">Commit message</label><input id="commit-msg" required autocomplete="off" placeholder="Commit message">
+      <span class="gh-token"><label for="commit-token">Token</label> <input id="commit-token" type="password" autocomplete="off" placeholder="github_pat_…"> <label><input type="checkbox" class="gh-remember"> Remember in this browser</label></span>
+      <button type="submit">Commit</button> <button type="button" class="link" id="commit-file-instead">Save to a file instead</button> <button type="button" class="link" id="commit-cancel">Cancel</button>
+      <small>A branch that doesn't exist yet is made from the one the file was opened from, and you can open a pull request for it on GitHub.</small>
+    </form>
   </header>
   <main class="main" id="main">
     <button type="button" class="rail" id="rail" aria-controls="editor" title="Show the TEML source"><svg width="12" height="12" viewBox="0 0 16 16" aria-hidden="true"><path fill="currentColor" d="M5.5 2.5l6 5.5-6 5.5-1.1-1.2L9.1 8 4.4 3.7z"/></svg><span class="label">Show source<span id="rail-count"></span></span></button>
@@ -456,6 +475,7 @@ board.moreKeys = [["i", "Edit the selection's text"], ["Esc", "In the text: back
 function load(text, from, base = null, parts = {}, after = false) {
   compareWith(base, "", after);
   board.epic = null;
+  gh = null;
   jumps = []; at = -1; following = band = null; navButtons();
   board.parts = parts;
   src.value = text.replace(/\r\n?/g, "\n");
@@ -495,11 +515,11 @@ function setModified(m) { modified = m; showSaved(); }
 function showSaved() {
   const el = $("saved");
   el.className = modified ? "unsaved" : "";
-  el.textContent = modified ? " · unsaved changes" : fileName ? ` · ${fileName}` : "";
+  el.textContent = modified ? " · unsaved changes" : fileName ? ` · ${fileName}${gh ? ` in ${gh.owner}/${gh.repo} (${gh.branch})` : ""}` : "";
   document.title = `${modified ? "• " : ""}TEML Viewer`;
 }
 function saveDraft() {
-  try { localStorage.setItem("teml-viewer-draft", JSON.stringify({ text: src.value, name: fileName, parts: board.parts, unsaved: modified, at: Date.now() })); }
+  try { localStorage.setItem("teml-viewer-draft", JSON.stringify({ text: src.value, name: fileName, gh, parts: board.parts, unsaved: modified, at: Date.now() })); }
   catch { /* not kept: storage is off or full */ }
 }
 // Opening a link keeps an unsaved draft from the last visit until the new model is edited.
@@ -507,6 +527,7 @@ const draftNote = () => { const d = readDraft(); return d?.unsaved ? ` Your unsa
 function readDraft() { try { return JSON.parse(localStorage.getItem("teml-viewer-draft")); } catch { return null; } }
 const suggestName = () => fileName || `${String(board.model?.metadata?.name ?? "model").toLowerCase().replace(/[^a-z0-9]+/g, "-").replace(/^-|-$/g, "") || "model"}.teml.yaml`;
 async function save() {
+  if (gh) return openCommit();
   const name = suggestName(), partsKept = board.include.length ? " Its parts weren't changed." : "";
   if (canWrite) {
     try {
@@ -533,6 +554,176 @@ async function save() {
   say(`Downloaded ${name}. This browser can't write over the file you opened, so the copy is in your Downloads folder.${partsKept}`);
 }
 $("save").addEventListener("click", save);
+
+// ---- GitHub: open a file from a repository and commit it back, with a fine-grained token pasted in.
+// The token stays in this browser and goes only to api.github.com, as does the model. ----
+// gh: where the editor's file came from: { owner, repo, ref, path, sha, branch }, branch being where commits go.
+let gh = null, memToken = null;
+const TOKEN = "teml-viewer-github-token";
+function ghToken() { try { return sessionStorage.getItem(TOKEN) ?? localStorage.getItem(TOKEN) ?? memToken; } catch { return memToken; } }
+function keepToken(t, remember) {
+  memToken = t;
+  try { sessionStorage.setItem(TOKEN, t); if (remember) localStorage.setItem(TOKEN, t); } catch { /* kept for this page only */ }
+}
+function forgetToken() { memToken = null; try { sessionStorage.removeItem(TOKEN); localStorage.removeItem(TOKEN); } catch { /* nothing kept */ } tokenFields(); }
+// The token fields show only while there is no token; Forget token, only while there is one.
+function tokenFields() {
+  const have = !!ghToken();
+  document.querySelectorAll(".gh-token").forEach(el => { el.hidden = have; });
+  document.querySelectorAll(".gh-forget").forEach(el => { el.hidden = !have; });
+}
+// Takes a token typed into a form, if there is one.
+function tokenFrom(form) {
+  const field = form.querySelector('input[type="password"]'), t = field.value.trim();
+  if (t) { keepToken(t, form.querySelector(".gh-remember").checked); field.value = ""; tokenFields(); }
+  return ghToken();
+}
+const pathOf = p => p.split("/").map(encodeURIComponent).join("/");
+const bytesToB64 = bytes => { let s = ""; for (let i = 0; i < bytes.length; i += 0x8000) s += String.fromCharCode(...bytes.subarray(i, i + 0x8000)); return btoa(s); };
+async function ghApi(path, opts = {}) {
+  const headers = { Accept: "application/vnd.github+json" };
+  const token = ghToken();
+  if (token) headers.Authorization = `Bearer ${token}`;
+  if (opts.body) headers["Content-Type"] = "application/json";
+  let res;
+  try { res = await fetch(`https://api.github.com${path}`, { ...opts, headers, cache: "no-store" }); }
+  catch { throw new Error("GitHub couldn't be reached"); }
+  const body = await res.json().catch(() => null);
+  if (res.ok) return body;
+  if (res.status === 401) forgetToken();
+  const why = {
+    401: "GitHub didn't accept the token, so it was forgotten. It may have expired; paste a new one",
+    404: "GitHub found nothing there, or the token can't read that repository",
+    409: "the file changed on GitHub",
+  }[res.status] ?? `GitHub said: ${body?.message ?? `${res.status} ${res.statusText}`}`;
+  throw Object.assign(new Error(why), { status: res.status, body });
+}
+async function ghFile(owner, repo, ref, path) {
+  const f = await ghApi(`/repos/${owner}/${repo}/contents/${pathOf(path)}?ref=${encodeURIComponent(ref)}`);
+  if (Array.isArray(f) || f.type !== "file") throw Object.assign(new Error(`${path} is a folder`), { status: 400 });
+  if (f.encoding !== "base64") throw Object.assign(new Error(`${path} is over 1 MB, too large to open from GitHub`), { status: 400 });
+  return { text: new TextDecoder().decode(Uint8Array.from(atob(f.content.replace(/\n/g, "")), c => c.charCodeAt(0))), sha: f.sha };
+}
+// A file's link, as GitHub shows it: github.com/owner/repo/blob/<branch>/<path>, or its raw link.
+// A branch can hold "/", so each split of what follows is tried, the shortest branch first.
+function parseLink(link) {
+  let u;
+  try { u = new URL(link.trim()); } catch { return null; }
+  let segs = u.pathname.split("/").filter(Boolean).map(decodeURIComponent);
+  if (u.hostname === "github.com" && segs[2] === "blob") segs = [segs[0], segs[1], ...segs.slice(3)];
+  else if (u.hostname === "raw.githubusercontent.com") { if (segs[2] === "refs" && segs[3] === "heads") segs = [segs[0], segs[1], ...segs.slice(4)]; }
+  else return null;
+  return segs.length >= 4 ? { owner: segs[0], repo: segs[1], rest: segs.slice(2) } : null;
+}
+async function openGitHub(link) {
+  const at = parseLink(link);
+  if (!at) return say("That isn't a link to a file on GitHub. Open the file on github.com and copy the address from the address bar.");
+  if (!keepEdits()) return;
+  const { owner, repo, rest } = at;
+  say(`Opening ${rest.at(-1)} from ${owner}/${repo}…`);
+  let found = null, error = null;
+  for (let i = 1; i < rest.length && !found; i++) {
+    const ref = rest.slice(0, i).join("/"), path = rest.slice(i).join("/");
+    try { found = { ref, path, ...(await ghFile(owner, repo, ref, path)) }; }
+    catch (e) { error = e; if (e.status !== 404) break; }
+  }
+  if (!found) {
+    tokenFields();
+    const hint = !ghToken() && error?.status === 404 ? " A private repository needs a token." : "";
+    return say(`Couldn't open ${rest.at(-1)} from ${owner}/${repo}: ${error.message}.${hint}`);
+  }
+  const { ref, path, text, sha } = found, name = path.split("/").pop();
+  load(text, null);
+  gh = { owner, repo, ref, path, sha, branch: ref };
+  setFile(name);
+  closeGhForms();
+  // Parts are read from beside the root in the same commit (spec §3.2).
+  if (board.include.length) {
+    const parts = {}, dir = new URL(path, "https://x/");
+    await Promise.all(board.include.map(async p => {
+      const at = decodeURIComponent(new URL(p, dir).pathname.slice(1));
+      try { parts[p] = (await ghFile(owner, repo, ref, at)).text; } catch { /* reported as missing */ }
+    }));
+    board.parts = parts;
+  }
+  saveDraft();
+  say(`Opened ${path} from ${owner}/${repo} (${ref})${partsNote()} Save commits it back to GitHub.`);
+}
+
+function openForm(id) {
+  closeGhForms();
+  tokenFields();
+  $(id).hidden = false;
+  if (id === "gh-form") $("open-gh").setAttribute("aria-expanded", "true");
+}
+function closeGhForms() { $("gh-form").hidden = $("commit-form").hidden = true; $("open-gh").setAttribute("aria-expanded", "false"); }
+$("open-gh").addEventListener("click", () => {
+  if (!$("gh-form").hidden) return closeGhForms();
+  openForm("gh-form");
+  $("gh-url").focus();
+});
+$("gh-cancel").addEventListener("click", closeGhForms);
+document.querySelectorAll(".gh-forget").forEach(b => b.addEventListener("click", () => { forgetToken(); say("The GitHub token is forgotten in this browser."); }));
+$("gh-form").addEventListener("submit", e => { e.preventDefault(); tokenFrom($("gh-form")); openGitHub($("gh-url").value); });
+
+function openCommit() {
+  openForm("commit-form");
+  $("commit-file").textContent = `${gh.path} in ${gh.owner}/${gh.repo}`;
+  $("commit-branch").value = gh.branch;
+  if (!$("commit-msg").value) $("commit-msg").value = `Update ${gh.path.split("/").pop()}`;
+  (ghToken() ? $("commit-msg") : $("commit-token")).focus();
+  $("commit-msg").select();
+}
+$("commit-cancel").addEventListener("click", closeGhForms);
+$("commit-file-instead").addEventListener("click", () => { closeGhForms(); gh = null; handle = null; save(); });
+$("commit-form").addEventListener("submit", async e => {
+  e.preventDefault();
+  if (!tokenFrom($("commit-form"))) return say("Paste a token to commit to GitHub.");
+  const branch = $("commit-branch").value.trim(), message = $("commit-msg").value.trim();
+  const { owner, repo, path } = gh, repoPath = `/repos/${owner}/${repo}`;
+  $("commit-form").querySelector('button[type="submit"]').disabled = true;
+  try {
+    // A new branch starts from where the file was opened.
+    let made = false;
+    if (branch !== gh.branch) {
+      try { await ghApi(`${repoPath}/git/ref/heads/${pathOf(branch)}`); }
+      catch (err) {
+        if (err.status !== 404) throw err;
+        const from = await ghApi(`${repoPath}/commits/${encodeURIComponent(gh.ref)}`);
+        await ghApi(`${repoPath}/git/refs`, { method: "POST", body: JSON.stringify({ ref: `refs/heads/${branch}`, sha: from.sha }) });
+        made = true;
+      }
+    }
+    const content = bytesToB64(new TextEncoder().encode(src.value));
+    const done = await ghApi(`${repoPath}/contents/${pathOf(path)}`, { method: "PUT", body: JSON.stringify({ message, content, sha: gh.sha, branch }) });
+    gh = { ...gh, sha: done.content.sha, ref: branch, branch };
+    $("commit-msg").value = "";
+    closeGhForms();
+    setFile(fileName);
+    setModified(false); saveDraft();
+    const parts = board.include.length ? " Its parts weren't changed." : "";
+    sayLinks(`Committed ${path} to ${branch}${made ? ", a new branch" : ""}.${parts} `,
+      [["See the commit", done.commit.html_url], ["Open a pull request", `https://github.com/${owner}/${repo}/compare/${encodeURIComponent(branch)}?expand=1`]]);
+  } catch (err) {
+    // Someone else changed the file: show what they changed, and let the next commit go on top.
+    const stale = err.status === 409 || (err.status === 422 && /sha/i.test(err.body?.message ?? ""));
+    if (!stale) return say(`Couldn't commit: ${err.message}.`);
+    try {
+      const now = await ghFile(owner, repo, branch, path);
+      gh = { ...gh, sha: now.sha };
+      compareWith(now.text, `${branch} on GitHub`, true);
+      closeGhForms();
+      say(`${path} changed on ${branch} since you opened it. The board now compares yours with GitHub's version, which comes after yours. Save again to commit yours over it, or commit to a new branch instead.`);
+    } catch (e2) { say(`Couldn't commit: ${path} changed on ${branch}, and the new version couldn't be read (${e2.message}).`); }
+  } finally { $("commit-form").querySelector('button[type="submit"]').disabled = false; }
+});
+// The status line, with links after the text.
+function sayLinks(text, links) {
+  status.replaceChildren(text, ...links.flatMap(([label, href], i) => {
+    const a = Object.assign(document.createElement("a"), { href, target: "_blank", rel: "noopener", textContent: label });
+    return i ? [" · ", a] : [a];
+  }));
+}
 addEventListener("keydown", e => { if ((e.metaKey || e.ctrlKey) && !e.altKey && e.key.toLowerCase() === "s") { e.preventDefault(); save(); } });
 
 // ---- ways in: examples, a file, drag and drop, ?src=<url>, and a share link (#m=…) ----
@@ -627,6 +818,7 @@ async function fromLocation() {
   // Otherwise carry on from the last visit, with the file it was saved to.
   if (draft?.text && !msg) {
     load(draft.text, null, null, draft.parts ?? {});
+    gh = draft.gh ?? null;
     setFile(draft.name, (await storedHandle()) ?? null);
     setModified(!!draft.unsaved);
     const when = new Date(draft.at).toLocaleString(undefined, { dateStyle: "medium", timeStyle: "short" });
