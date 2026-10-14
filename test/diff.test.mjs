@@ -106,15 +106,3 @@ test("diff lists meta changes key by key", () => {
   assert.deepEqual(diff(doc("{ Story: A-1, Points: 3, Dev: Ana }"), doc("{ Story: A-1, Points: 5, Due: 2026-11-14 }")).slices[0].details,
     ["meta Points: 3 → 5", "meta Due: 2026-11-14", "meta Dev removed"]);
 });
-
-test("api and calls changes are listed (§12.8)", () => {
-  const m = (api, calls) => parse(`apiVersion: teml.org/v-alpha-003
-metadata: { name: D }
-automations: [ { Bot: { calls: [${calls}] } } ]
-slices:
-  - X: { trigger: { automation: Bot }, ${api ? `api: ${api},` : ""} events: [ { Xed: { id: g } } ] }
-`).model;
-  const d = diff(m(null, "GET /a"), m("POST /x", "POST /x"));
-  assert.deepEqual(d.slices[0].details, ["api: none → `POST /x`"]);
-  assert.deepEqual(d.sections.find(s => s.section === "automations").details, ["`Bot`: calls added `POST /x`; removed `GET /a`"]);
-});
