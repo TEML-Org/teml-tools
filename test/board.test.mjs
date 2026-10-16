@@ -59,6 +59,16 @@ test("find a slice: by a meta value, such as a story number or an epic", () => {
   assert.deepEqual(findSlices(M, "hotel-12"), [{ index: M.slices.findIndex(s => s.name === "BookRoom"), name: "BookRoom", via: "Story HOTEL-12" }]);
 });
 
+test("find a slice: by words in its user story, after names and meta", () => {
+  const M = parse(hotel).model, at = n => M.slices.findIndex(s => s.name === n);
+  assert.deepEqual(findSlices(M, "somewhere to stay"), [{ index: at("BookRoom"), name: "BookRoom", via: "User story “…somewhere to stay.”" }]);
+  assert.deepEqual(findSlices(M, "as a guest"), [
+    { index: at("BrowseRooms"), name: "BrowseRooms", via: "User story “As a guest, I want to see which rooms are free…”" },
+    { index: at("BookRoom"), name: "BookRoom", via: "User story “As a guest, I want to book a room for the nights…”" },
+  ]);
+  assert.equal(findSlices(M, "guest")[0].via, undefined, "a name match still comes first");
+});
+
 test("changing a slice's agg moves its events to that aggregate's lane", () => {
   assert.equal(laneOf(layout(parse(hotel).model), "evt", "RoomCleaned"), "agg:RoomAgg");
   const moved = hotel.replace(/(MarkRoomCleaned:[\s\S]*?agg: )RoomAgg/, "$1BookingAgg");
