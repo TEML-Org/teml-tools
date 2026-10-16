@@ -7,7 +7,7 @@ import { todoViews } from "./board/board.js";
 // Keys that TEML defines (spec §4–13); anything else in a key position is a property.
 const KEYWORDS = new Set([
   "apiVersion", "metadata", "include", "types", "actors", "screens", "systems", "automations", "aggs", "views", "slices",
-  "agg", "trigger", "command", "events", "view", "readBy", "meta", "status", "existing", "description", "specs",
+  "agg", "trigger", "command", "events", "view", "readBy", "meta", "status", "existing", "userStory", "description", "specs",
   "screen", "automation", "system", "actor", "wireframe", "schedule", "enum", "name", "version",
   "given", "when", "then", "error",
 ]);

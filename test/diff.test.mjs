@@ -101,6 +101,13 @@ test("diff says when a slice becomes existing", () => {
   assert.deepEqual(diff(doc("      existing: true\n"), doc("")).slices[0].details, ["no longer marked existing"]);
 });
 
+test("diff says when a slice's user story is added, changed or removed", () => {
+  const doc = v => parse(`slices:\n  - Add:\n      events: [Added]\n${v}`).model;
+  assert.deepEqual(diff(doc(""), doc("      userStory: As a user, I want this\n")).slices[0].details, ["user story added"]);
+  assert.deepEqual(diff(doc("      userStory: As a user, I want this\n"), doc("      userStory: As a user, I want that\n")).slices[0].details, ["user story changed"]);
+  assert.deepEqual(diff(doc("      userStory: As a user, I want this\n"), doc("")).slices[0].details, ["user story removed"]);
+});
+
 test("diff lists meta changes key by key", () => {
   const doc = v => parse(`slices:\n  - Add:\n      events: [Added]\n      meta: ${v}\n`).model;
   assert.deepEqual(diff(doc("{ Story: A-1, Points: 3, Dev: Ana }"), doc("{ Story: A-1, Points: 5, Due: 2026-11-14 }")).slices[0].details,

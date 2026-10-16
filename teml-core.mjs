@@ -212,6 +212,7 @@ function check(js, report) {
     if (!isMap(s)) { E("E5", w, "a slice needs a body"); continue; }
     if (s.status === "Declined" && !s.description) warn("W5", [...w, "status"], "is declined, but has no description saying why");
     if ("existing" in s && typeof s.existing !== "boolean") E("E5", [...w, "existing"], "must be true or false");
+    if ("userStory" in s && typeof s.userStory !== "string") E("E5", [...w, "userStory"], "must be text");
     // §12.7: meta maps free keys to text, numbers or true/false. story was folded into it.
     if ("meta" in s) {
       if (!isMap(s.meta)) E("E5", [...w, "meta"], "must be a mapping of names to values");
@@ -354,7 +355,7 @@ function toModel(js) {
     const specs = (Array.isArray(b.specs) ? b.specs : []).filter(isMap).map(sp => ({
       name: String(sp.name ?? ""), given: insts(sp.given), when: sp.when ? inst(sp.when) : null, then: insts(sp.then),
     }));
-    const common = { name, status: str(b.status), existing: b.existing === true, meta: metaOf(b.meta), description: str(b.description), specs };
+    const common = { name, status: str(b.status), existing: b.existing === true, meta: metaOf(b.meta), userStory: str(b.userStory), description: str(b.description), specs };
     if ("view" in b) return { kind: "view", view: String(b.view), readBy: (Array.isArray(b.readBy) ? b.readBy : []).map(ref).filter(Boolean), ...common };
     const [cname, cprops] = (b.command !== undefined && entry(b.command)) || [name, null];
     const command = { name: cname, props: cprops, inferred: b.command === undefined };
