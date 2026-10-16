@@ -48,7 +48,7 @@ __CSS__
   textarea { resize: none; border: 0; padding-inline: 12px; background: var(--surface); color: var(--ink); white-space: pre; overflow: auto; min-width: 0; }
   /* Syntax colours: the coloured copy (#hl) is drawn under the textarea, whose own text is transparent,
      so typing, selecting, undo and screen readers stay the browser's own. */
-  .stack { position: relative; display: grid; min-width: 0; min-height: 0; }
+  .stack { position: relative; display: grid; min-width: 0; min-height: 0; overflow: hidden; }
   .stack textarea { position: relative; padding-inline: 12px; background: transparent; color: transparent; caret-color: var(--ink); }
   .stack textarea::selection { color: transparent; background: color-mix(in srgb, var(--focus) 30%, transparent); }
   #hl { position: absolute; inset: 0; overflow: hidden; padding-inline: 12px; padding-bottom: 48px; white-space: pre; color: var(--ink); background: var(--surface); pointer-events: none; }
