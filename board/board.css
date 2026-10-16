@@ -119,6 +119,8 @@
   .kind.todo { background: var(--todo); box-shadow: inset 3px 0 var(--view); }
   .kind.system { background: var(--sys); border: 1px solid var(--sys-edge); }
   .kind.screen { background: var(--screen); border: 1px solid var(--screen-edge); } .kind.slice { background: var(--label-bg); color: var(--ink); border: 1px solid var(--line); }
+  .story { border-left: 3px solid var(--line); padding: 2px 0 2px 12px; }
+  .story p { margin: 0; font-size: 15px; line-height: 1.45; overflow-wrap: anywhere; }
   .kv { display: grid; grid-template-columns: max-content minmax(0, 1fr); gap: 4px 14px; font-size: 14px; margin: 0; }
   .kv dt { color: var(--muted); } .kv dd { margin: 0; overflow-wrap: anywhere; }
   .kv dd a { color: inherit; text-underline-offset: 2px; }

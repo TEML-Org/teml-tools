@@ -127,6 +127,15 @@ test("existing is read as true or false, and anything else is E5", () => {
   assert.deepEqual(parse(doc("      existing: yes please\n")).problems.map(p => `${p.code} line ${p.line}`), ["E5 line 10"]);
 });
 
+test("userStory is read as text, and anything else is E5", () => {
+  const doc = v => `apiVersion: teml.org/v-alpha-003\nmetadata: { name: D }\naggs:\n  - A: { id: g }\nslices:\n  - Add:\n      agg: A\n      events:\n        - Added: { id: g }\n${v}`;
+  const r = parse(doc("      userStory: >\n        As a librarian, I want to lend a book,\n        so that I know who has it.\n"));
+  assert.deepEqual(r.problems, []);
+  assert.equal(r.model.slices[0].userStory, "As a librarian, I want to lend a book, so that I know who has it.\n");
+  assert.equal(parse(doc("")).model.slices[0].userStory, null);
+  assert.deepEqual(parse(doc("      userStory: { as: librarian }\n")).problems.map(p => `${p.code} line ${p.line}`), ["E5 line 10"]);
+});
+
 test("meta keeps its keys in order as text, and story points to meta (§12.7)", () => {
   const doc = v => `apiVersion: teml.org/v-alpha-003\nmetadata: { name: D }\naggs:\n  - A: { id: g }\nslices:\n  - Add:\n      agg: A\n      events:\n        - Added: { id: g }\n${v}`;
   const r = parse(doc(`      meta:\n        Story: LIB-42\n        Points: 3\n        Ready: true\n        Due: "2026-11-14"\n`));

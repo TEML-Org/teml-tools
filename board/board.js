@@ -368,10 +368,11 @@ export function mountBoard(root, M, opts = {}) {
     const changes = !ch ? "" : ch.change === "added" ? `<dt>Changes</dt><dd>Added in this version</dd>`
       : ch.change === "removed" ? `<dt>Changes</dt><dd>Removed in the later version</dd>`
       : `<dt>${opts.baseAfter ? "Changes in the later version" : "Changes"}</dt><dd><ul class="changes">${ch.details.map(d => `<li>${what(d)}</li>`).join("")}</ul></dd>`;
+    const story = s.userStory?.trim() ? `<div class="story"><h3>User story</h3><p>${esc(s.userStory.trim())}</p></div>` : "";
     const meta = changes + (marked ? `<dt>Existing</dt><dd>${s.existing ? "Yes, already built" : "No, new"}</dd>` : "") + `<dt>Status</dt><dd>${esc(s.status ?? "—")}</dd>${s.description ? `<dt>${s.status === "Declined" ? "Why declined" : "Description"}</dt><dd>${esc(s.description)}</dd>` : ""}${s.meta.map(m => `<dt>${esc(m.key)}</dt><dd>${metaValue(m.value)}</dd>`).join("")}`;
-    if (s.kind === "view") return `<div class="panel">${head}<dl class="kv">${meta}<dt>Read model</dt><dd>${sel(`${i}:view`, spaced(s.view))}</dd>
+    if (s.kind === "view") return `<div class="panel">${head}${story}<dl class="kv">${meta}<dt>Read model</dt><dd>${sel(`${i}:view`, spaced(s.view))}</dd>
         <dt>Read by</dt><dd>${s.readBy.map((r, k) => triggerText(r, `${i}:read:${k}`)).join("<br>") || "—"}</dd></dl><div><h3>Specs</h3>${specsHtml(s)}</div></div>`;
-    return `<div class="panel">${head}<dl class="kv">${meta}
+    return `<div class="panel">${head}${story}<dl class="kv">${meta}
       <dt>Aggregate</dt><dd>${s.agg ? `<button type="button" class="link" data-er="agg:${esc(s.agg)}" title="ER diagram">${esc(s.agg)}</button>` : "—"}</dd><dt>Trigger</dt><dd>${s.trigger ? triggerText(s.trigger, `${i}:trig`) : '<span class="muted">Unspecified</span>'}</dd>
       <dt>Command</dt><dd>${sel(`${i}:cmd`, spaced(s.command.name))}${s.command.inferred ? ' <span class="muted">(inferred from the slice name)</span>' : ""}</dd>
       <dt>Event${s.events.length > 1 ? "s" : ""}</dt><dd>${s.events.map((e, k) => sel(`${i}:evt:${k}`, spaced(e.name))).join(", ") || "—"}</dd>

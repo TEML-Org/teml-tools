@@ -61,6 +61,7 @@ function sliceDetails(b, a) {
   if (a.status === "Declined" && (b.status !== "Declined" || !same(b.description, a.description)))
     d.push(a.description ? `why declined: ${a.description}` : "why declined: no description given");
   else if (!same(b.description, a.description)) d.push("description changed");
+  if (!same(b.userStory, a.userStory)) d.push(a.userStory ? (b.userStory ? "user story changed" : "user story added") : "user story removed");
   // Metadata (§12.7), key by key.
   const bm = new Map(b.meta.map(m => [m.key, m.value])), am = new Map(a.meta.map(m => [m.key, m.value]));
   for (const [k, v] of am) if (!bm.has(k)) d.push(`meta ${k}: ${v}`); else if (bm.get(k) !== v) d.push(`meta ${k}: ${bm.get(k)} → ${v}`);
