@@ -44,6 +44,17 @@ const noteKind = n => (n.todo ? "todo" : n.kind);
 // then slices with a command, event, read model, screen or automation that does, or a meta value
 // (an epic, a story number). Case and spaces are ignored, so "book room" finds BookRoom. Each match:
 // { index, name, via } (via: the element's kind and name, or the meta key and value, it matched through).
+// The user story from the word where the match starts, cut at a word to about 48 characters.
+function storyExcerpt(text, q, norm) {
+  if (!text || !norm(text).includes(q)) return null;
+  const words = text.trim().split(/\s+/);
+  let i = words.length - 1;
+  while (i > 0 && !norm(words.slice(i).join("")).includes(q)) i--;
+  let out = words[i], j = i + 1;
+  while (j < words.length && out.length + words[j].length < 48) out += " " + words[j++];
+  return `“${i ? "…" : ""}${out}${j < words.length ? "…" : ""}”`;
+}
+
 export function findSlices(M, query, limit = 8) {
   const norm = s => String(s).toLowerCase().replace(/[\s_-]+/g, "");
   const q = norm(query);
@@ -58,7 +69,9 @@ export function findSlices(M, query, limit = 8) {
     if (n.startsWith(q)) return { index, name: s.name, rank: 0 };
     if (n.includes(q)) return { index, name: s.name, rank: 1 };
     const hit = parts(s).find(([, name]) => norm(name).includes(q));
-    return hit && { index, name: s.name, rank: 2, via: `${hit[0]} ${hit[2]}` };
+    if (hit) return { index, name: s.name, rank: 2, via: `${hit[0]} ${hit[2]}` };
+    const story = storyExcerpt(s.userStory, q, norm);
+    return story && { index, name: s.name, rank: 3, via: `User story ${story}` };
   }).filter(Boolean);
   return scored.sort((a, b) => a.rank - b.rank || a.index - b.index).slice(0, limit).map(({ rank, ...m }) => m);
 }
