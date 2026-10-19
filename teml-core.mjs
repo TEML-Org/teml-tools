@@ -25,6 +25,10 @@ const isMap = v => v !== null && typeof v === "object" && !Array.isArray(v);
 // A named list item is a single-key mapping, or (in a sketch) a bare name.
 const entry = o => (typeof o === "string" ? [o, null] : isMap(o) && Object.keys(o).length === 1 ? Object.entries(o)[0] : null);
 const propKeys = n => (isMap(n) ? Object.keys(n) : null);
+// A trigger or reader (§12.5, §12.6): exactly one of the kinds, and a screen may add its wireframe.
+// The kind it names, or null when it names none or several.
+const TRIGGERS = ["screen", "automation", "system"], READERS = ["screen", "automation"];
+const refKind = (o, kinds) => { const k = isMap(o) ? Object.keys(o).filter(x => kinds.includes(x)) : []; return k.length === 1 ? k[0] : null; };
 
 // A path segment is a key, a list index, or a named list item { i, name, bare }.
 // Named items show as their name ("slices.BookRoom.agg") and locate as index + key;
@@ -93,7 +97,7 @@ export function parse(text, { parts = {} } = {}) {
     }));
     return best && { index: best.index, el: best.el };
   };
-  return { data, model: toModel(data), problems, lineAt, include, elements, elementAt };
+  return { data, model: toModel(data, origin), problems, lineAt, include, elements, elementAt };
 }
 
 // Where each slice's elements are written, by the model's slice index: [{ el, line, col, end, file? }].
@@ -112,7 +116,7 @@ function sourceElements(data, spanAt) {
     if (isMap(body) && "view" in body) {
       add("view", "view");
       let k = 0;
-      seq(body.readBy).forEach((r, j) => { if (isMap(r) && Object.keys(r).length === 1) add(`read:${k++}`, "readBy", j); });
+      seq(body.readBy).forEach((r, j) => { if (refKind(r, READERS)) add(`read:${k++}`, "readBy", j); });
     } else if (isMap(body)) {
       add("trig", "trigger");
       add("cmd", "command");
@@ -146,7 +150,7 @@ function merge(data, parts, origin, report, problems) {
       if (!Array.isArray(part[k])) { problems.push({ level, code: "E5", where: k, message: "must be a list", ...src.at([k]) }); continue; }
       if (data[k] !== undefined && !Array.isArray(data[k])) continue;
       data[k] = [...(data[k] ?? []), ...part[k]];
-      part[k].forEach((_, i) => origin[k].push({ src, i }));
+      part[k].forEach((_, i) => origin[k].push({ src, i, file: p }));
     }
   });
   return include;
@@ -173,6 +177,19 @@ function check(js, report) {
   });
   const body = (kind, name) => reg[kind].get(name)?.body;
   const used = new Set();
+  // E5 for a trigger or reader of the wrong shape; returns the kind it names, or null.
+  const refShape = (o, kinds, where) => {
+    const expected = `expected one of ${kinds.map(k => k + ":").join(", ").replace(/, ([^,]*)$/, " or $1")}`;
+    if (!isMap(o)) return E("E5", where, expected), null;
+    const kind = refKind(o, kinds);
+    if (!kind) return E("E5", where, expected), null;
+    for (const k of Object.keys(o)) if (k !== kind && k !== "wireframe") E("E5", [...where, k], kinds.includes(k) ? `only one of ${kinds.join(", ")}` : `unknown key ${k}`);
+    if ("wireframe" in o) {
+      if (kind !== "screen") E("E5", [...where, "wireframe"], "only a screen has a wireframe");
+      else if (typeof o.wireframe !== "string") E("E5", [...where, "wireframe"], "must be text: a URL or a relative path");
+    }
+    return kind;
+  };
   const resolve = (name, kind, path) => {
     if (typeof name !== "string") return E("E3", path, "a reference must be a name");
     if (!reg[kind].has(name)) return E("E3", path, `no ${kind} entry named ${name}`);
@@ -229,11 +246,9 @@ function check(js, report) {
       if (vn) viewRead.add(vn);
       kinds.set(sname, { kind: "view", view: vn ?? s.view });
       listAt(s.readBy, [...w, "readBy"]).forEach((r, i) => {
-        const where = [...w, "readBy", i];
-        if (!isMap(r) || Object.keys(r).length !== 1) return E("E5", where, "expected one of screen: or automation:");
-        if ("screen" in r) resolve(r.screen, "screens", [...where, "screen"]);
-        else if ("automation" in r) automationReads.add(resolve(r.automation, "automations", [...where, "automation"]));
-        else E("E5", where, "expected one of screen: or automation:");
+        const where = [...w, "readBy", i], kind = refShape(r, READERS, where);
+        if (kind === "screen") resolve(r.screen, "screens", [...where, "screen"]);
+        else if (kind === "automation") automationReads.add(resolve(r.automation, "automations", [...where, "automation"]));
       });
       continue;
     }
@@ -241,12 +256,10 @@ function check(js, report) {
     if ("agg" in s) resolve(s.agg, "aggs", [...w, "agg"]);
     let byAutomation = null;
     if (s.trigger !== undefined) {
-      const t = s.trigger, where = [...w, "trigger"];
-      if (!isMap(t) || Object.keys(t).length !== 1) E("E5", where, "expected one of screen:, automation: or system:");
-      else if ("screen" in t) resolve(t.screen, "screens", [...where, "screen"]);
-      else if ("automation" in t) byAutomation = resolve(t.automation, "automations", [...where, "automation"]) ?? t.automation;
-      else if ("system" in t) resolve(t.system, "systems", [...where, "system"]);
-      else E("E5", where, "expected one of screen:, automation: or system:");
+      const t = s.trigger, where = [...w, "trigger"], kind = refShape(t, TRIGGERS, where);
+      if (kind === "screen") resolve(t.screen, "screens", [...where, "screen"]);
+      else if (kind === "automation") byAutomation = resolve(t.automation, "automations", [...where, "automation"]) ?? t.automation;
+      else if (kind === "system") resolve(t.system, "systems", [...where, "system"]);
     }
     const ce = s.command === undefined ? [sname, null] : entry(s.command);
     if (!ce) E("E5", [...w, "command"], "expected a command name or CommandName: props");
@@ -337,31 +350,37 @@ export function mergedText(data) {
 // Slice metadata (§12.7) as [{ key, value }] in the order written, values as text.
 const metaOf = m => (isMap(m) ? Object.entries(m).filter(([, v]) => v !== null && typeof v !== "object").map(([key, v]) => ({ key, value: String(v) })) : []);
 // Built from whatever parses, so a document with errors still draws as far as it can.
-function toModel(js) {
+// origin: where each merged list item came from (parse), so screens and slices know their file.
+function toModel(js, origin = {}) {
   const named = v => (Array.isArray(v) ? v.map(entry).filter(Boolean) : []);
-  const list = kind => named(js[kind]).map(([name, body]) => ({ name, body: body ?? {} }));
+  const list = kind => (Array.isArray(js[kind]) ? js[kind] : []).map((it, i) => [entry(it), i]).filter(([e]) => e)
+    .map(([[name, body], i]) => ({ name, body: body ?? {}, file: origin[kind]?.[i]?.file ?? null }));
   const str = v => (typeof v === "string" ? v : null);
-  const ref = o => { const e = isMap(o) && Object.entries(o); return e?.length === 1 ? { kind: e[0][0], name: String(e[0][1]) } : null; };
+  // A trigger or reader: { kind, name }, and wireframe when a screen gives one (§12.5, §12.6).
+  const ref = kinds => o => {
+    const kind = refKind(o, kinds), wf = kind === "screen" && str(o.wireframe);
+    return kind && { kind, name: String(o[kind]), ...(wf && { wireframe: wf }) };
+  };
   const inst = o => { const e = entry(o); return e && { name: e[0], data: e[1] }; };
   const insts = v => (Array.isArray(v) ? v.map(inst).filter(Boolean) : []);
 
-  const screens = list("screens").map(({ name, body: b }) => ({
-    name, actor: str(b.actor), description: str(b.description), wireframe: str(b.wireframe),
+  const screens = list("screens").map(({ name, body: b, file }) => ({
+    name, actor: str(b.actor), description: str(b.description), wireframe: str(b.wireframe), file,
   }));
   const systems = list("systems").map(({ name, body: b }) => ({ name, description: str(b.description) }));
 
-  const slices = list("slices").map(({ name, body }) => {
+  const slices = list("slices").map(({ name, body, file }) => {
     const b = isMap(body) ? body : {};
     const specs = (Array.isArray(b.specs) ? b.specs : []).filter(isMap).map(sp => ({
       name: String(sp.name ?? ""), given: insts(sp.given), when: sp.when ? inst(sp.when) : null, then: insts(sp.then),
     }));
-    const common = { name, status: str(b.status), existing: b.existing === true, meta: metaOf(b.meta), userStory: str(b.userStory), description: str(b.description), specs };
-    if ("view" in b) return { kind: "view", view: String(b.view), readBy: (Array.isArray(b.readBy) ? b.readBy : []).map(ref).filter(Boolean), ...common };
+    const common = { name, status: str(b.status), existing: b.existing === true, meta: metaOf(b.meta), userStory: str(b.userStory), description: str(b.description), specs, file };
+    if ("view" in b) return { kind: "view", view: String(b.view), readBy: (Array.isArray(b.readBy) ? b.readBy : []).map(ref(READERS)).filter(Boolean), ...common };
     const [cname, cprops] = (b.command !== undefined && entry(b.command)) || [name, null];
     const command = { name: cname, props: cprops, inferred: b.command === undefined };
     const events = named(b.events).map(([n, props]) => ({ name: n, props }));
     const views = named(b.views).map(([n, touched]) => ({ name: n, touched: Array.isArray(touched) ? touched : [] }));
-    return { kind: "change", agg: str(b.agg), trigger: ref(b.trigger), command, events, views, ...common };
+    return { kind: "change", agg: str(b.agg), trigger: ref(TRIGGERS)(b.trigger), command, events, views, ...common };
   });
 
   return {

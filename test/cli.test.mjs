@@ -8,6 +8,8 @@ import zlib from "zlib";
 import { spawnSync } from "child_process";
 import { parse } from "../teml-core.mjs";
 import { toSVG } from "../board/board.js";
+// The model without the file each item is written in, which differs between a split model and one file.
+const unwritten = m => JSON.parse(JSON.stringify(m, (k, v) => (k === "file" ? undefined : v)));
 
 const here = f => new URL(f, import.meta.url).pathname;
 const cli = process.env.TEML_CLI ? fs.realpathSync(process.env.TEML_CLI) : here("../teml.mjs");
@@ -92,5 +94,5 @@ test("diff of a model with parts links one merged document", () => {
   const m = r.stdout.match(/#m=([A-Za-z0-9_-]+)&b=/);
   const text = zlib.inflateRawSync(Buffer.from(m[1], "base64url")).toString();
   assert.ok(!text.includes("include:"));
-  assert.deepEqual(parse(text).model, parse(fs.readFileSync(hotel, "utf8")).model);
+  assert.deepEqual(unwritten(parse(text).model), unwritten(parse(fs.readFileSync(hotel, "utf8")).model));
 });

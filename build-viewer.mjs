@@ -5,6 +5,7 @@ import path from "path";
 import { buildSync } from "esbuild";
 import { page } from "./page.mjs";
 import { parse } from "./teml-core.mjs";
+import { wireframes } from "./board-data.mjs";
 const ex = f => new URL("./spec/Examples/" + f, import.meta.url).pathname;
 const EXAMPLES = [
   ["hotel", "Hotel (full model)", "hotel.teml.yaml"],
@@ -13,6 +14,7 @@ const EXAMPLES = [
   ["views", "View slices", "features/view-slices.teml.yaml"],
   ["systems", "External system", "features/external-system.teml.yaml"],
   ["existing", "Existing and new slices", "features/existing-slices.teml.yaml"],
+  ["wireframes", "Wireframes", "features/wireframes.teml.yaml"],
   ["user", "User (compliant)", "user-compliant.teml.yaml"],
   ["sketch", "User (sketch)", "user-sketch.teml.yaml"],
 ].map(([key, title, file]) => ({ key, title, file, source: fs.readFileSync(ex(file), "utf8") }));
@@ -21,6 +23,9 @@ for (const e of EXAMPLES) {
   const dir = path.dirname(ex(e.file));
   const include = parse(e.source).include;
   if (include.length) e.parts = Object.fromEntries(include.map(p => [p, fs.readFileSync(path.join(dir, p), "utf8")]));
+  // Its wireframes, built in as data: URLs, by their path from the root file's folder.
+  const assets = wireframes(ex(e.file), e.parts);
+  if (Object.keys(assets).length) e.assets = assets;
 }
 const out = process.argv[2] ?? "out/viewer/index.html";
 fs.mkdirSync(path.dirname(out), { recursive: true });

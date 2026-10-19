@@ -8,8 +8,15 @@
 // toMarkdown(result, { title, links }) -> Markdown for a PR comment
 
 const SECTIONS = ["types", "actors", "screens", "systems", "automations", "aggs", "views"];
-const same = (a, b) => JSON.stringify(a ?? null) === JSON.stringify(b ?? null);
+// Which file an item is written in (a part, or the root) isn't part of the model, so moving it isn't a change.
+const unwritten = (k, v) => (k === "file" ? undefined : v);
+const same = (a, b) => JSON.stringify(a ?? null, unwritten) === JSON.stringify(b ?? null, unwritten);
 const ref = r => (r ? `${r.kind} ${r.name}` : "none");
+// A screen's wireframe in a slice (§12.5, §12.6), added, changed or removed.
+const wireframe = (b, a, what) => {
+  const x = b?.wireframe, y = a?.wireframe;
+  return x === y ? [] : [!x ? `${what} added: ${y}` : !y ? `${what} removed` : `${what}: ${x} → ${y}`];
+};
 const names = list => list.map(x => x.name);
 
 // Names added and removed between two lists, and those in both whose value differs.
@@ -68,7 +75,8 @@ function sliceDetails(b, a) {
   for (const k of bm.keys()) if (!am.has(k)) d.push(`meta ${k} removed`);
   if (a.kind === "change" && b.kind === "change") {
     if (!same(b.agg, a.agg)) d.push(`aggregate: ${b.agg ?? "none"} → ${a.agg ?? "none"}`);
-    if (!same(b.trigger, a.trigger)) d.push(`trigger: ${ref(b.trigger)} → ${ref(a.trigger)}`);
+    if (ref(b.trigger) !== ref(a.trigger)) d.push(`trigger: ${ref(b.trigger)} → ${ref(a.trigger)}`);
+    else d.push(...wireframe(b.trigger, a.trigger, "wireframe"));
     if (b.command.name !== a.command.name) d.push(`command: \`${b.command.name}\` → \`${a.command.name}\``);
     else if (!same(b.command.props, a.command.props)) d.push(`command ${code(a.command.name)}: ${propChanges(b.command.props, a.command.props)}`);
     const be = byName(b.events), ae = byName(a.events), bv = byName(b.views), av = byName(a.views);
@@ -81,6 +89,8 @@ function sliceDetails(b, a) {
     const c = compare(r(b.readBy), r(a.readBy));
     if (c.added.length) d.push(`read by added: ${c.added.join(", ")}`);
     if (c.removed.length) d.push(`read by removed: ${c.removed.join(", ")}`);
+    const was = new Map(b.readBy.map(x => [ref(x), x]));
+    for (const x of a.readBy) if (was.has(ref(x))) d.push(...wireframe(was.get(ref(x)), x, `wireframe on ${ref(x)}`));
   }
   const specs = list => list.map(s => ({ ...s, name: s.name || "(unnamed)" }));
   d.push(...listChanges("specs", "spec", compare(specs(b.specs), specs(a.specs))));

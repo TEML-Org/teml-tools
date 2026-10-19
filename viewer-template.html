@@ -140,7 +140,7 @@ __HIGHLIGHT__
       <button type="button" class="btn" id="open">Open file…</button>
       <button type="button" class="btn" id="open-gh" aria-controls="gh-form" aria-expanded="false">Open from GitHub…</button>
       <button type="button" class="btn" id="save" title="Save the source to a file (Ctrl+S or ⌘S)">Save</button>
-      <input type="file" id="file" accept=".yaml,.yml,.teml,text/yaml,text/plain" multiple hidden>
+      <input type="file" id="file" accept=".yaml,.yml,.teml,text/yaml,text/plain,image/*" multiple hidden>
       <button type="button" class="btn" id="compare-file" title="Mark what changed since an earlier version of this model">Compare with file…</button>
       <input type="file" id="base-file" accept=".yaml,.yml,.teml,text/yaml,text/plain" hidden>
       <button type="button" class="btn" id="share">Copy share link</button>
@@ -472,10 +472,14 @@ board.moreKeys = [["i", "Edit the selection's text"], ["Esc", "In the text: back
 
 // parts: for a model split across files (spec §3.2), { path: text } for the parts its include lists.
 // The editor holds the root file; the parts stay as they were loaded.
-function load(text, from, base = null, parts = {}, after = false) {
+// assets: where the wireframes load from (spec §10.2): the root file's URL, or a function from a path
+// beside it to a URL (see <teml-board>'s assets); with neither, only wireframes given as URLs show.
+function load(text, from, base = null, parts = {}, after = false, assets = null) {
   compareWith(base, "", after);
   board.epic = null;
   gh = null;
+  if (typeof assets === "function") board.assets = assets;
+  else { board.assets = null; board.assetBase = assets; }
   jumps = []; at = -1; following = band = null; navButtons();
   board.parts = parts;
   src.value = text.replace(/\r\n?/g, "\n");
@@ -604,6 +608,17 @@ async function ghFile(owner, repo, ref, path) {
   if (f.encoding !== "base64") throw Object.assign(new Error(`${path} is over 1 MB, too large to open from GitHub`), { status: 400 });
   return { text: new TextDecoder().decode(Uint8Array.from(atob(f.content.replace(/\n/g, "")), c => c.charCodeAt(0))), sha: f.sha };
 }
+// Wireframes beside a model on GitHub, read in the same commit (with the token, if there is one).
+// An image loads from an object URL typed by its extension, so an SVG shows as a picture.
+const IMAGE_TYPES = { png: "image/png", jpg: "image/jpeg", jpeg: "image/jpeg", gif: "image/gif", svg: "image/svg+xml", webp: "image/webp", avif: "image/avif" };
+const imageType = name => IMAGE_TYPES[name.split(".").pop().toLowerCase()];
+const ghAssets = ({ owner, repo, ref, path }) => async key => {
+  const at = decodeURIComponent(new URL(key, new URL(path, "https://x/")).pathname.slice(1));
+  const headers = { Accept: "application/vnd.github.raw" }, token = ghToken();
+  if (token) headers.Authorization = `Bearer ${token}`;
+  const res = await fetch(`https://api.github.com/repos/${owner}/${repo}/contents/${pathOf(at)}?ref=${encodeURIComponent(ref)}`, { headers });
+  return res.ok && imageType(at) ? URL.createObjectURL(new Blob([await res.arrayBuffer()], { type: imageType(at) })) : null;
+};
 // A file's link, as GitHub shows it: github.com/owner/repo/blob/<branch>/<path>, or its raw link.
 // A branch can hold "/", so each split of what follows is tried, the shortest branch first.
 function parseLink(link) {
@@ -633,7 +648,7 @@ async function openGitHub(link) {
     return say(`Couldn't open ${rest.at(-1)} from ${owner}/${repo}: ${error.message}.${hint}`);
   }
   const { ref, path, text, sha } = found, name = path.split("/").pop();
-  load(text, null);
+  load(text, null, null, {}, false, ghAssets({ owner, repo, ref, path }));
   gh = { owner, repo, ref, path, sha, branch: ref };
   setFile(name);
   closeGhForms();
@@ -729,31 +744,38 @@ addEventListener("keydown", e => { if ((e.metaKey || e.ctrlKey) && !e.altKey && 
 // ---- ways in: examples, a file, drag and drop, ?src=<url>, and a share link (#m=…) ----
 examples.addEventListener("change", () => {
   const ex = D.examples.find(e => e.key === examples.value);
-  if (ex && keepEdits()) { load(ex.source, ex.file, null, ex.parts); setFile(""); saveDraft(); }
+  if (ex && keepEdits()) { load(ex.source, ex.file, null, ex.parts, false, ex.assets && (key => ex.assets[key] ?? null)); setFile(""); saveDraft(); }
   examples.value = "";
 });
 // Chrome and Edge hand back the files themselves, so Save can write to the one opened.
 $("open").addEventListener("click", async () => {
   if (!("showOpenFilePicker" in window)) return $("file").click();
   let hs;
-  try { hs = await showOpenFilePicker({ multiple: true, types: [{ description: "TEML file", accept: { "text/yaml": [".yaml", ".yml", ".teml"] } }] }); }
+  try { hs = await showOpenFilePicker({ multiple: true, types: [{ description: "TEML files and wireframes", accept: { "text/yaml": [".yaml", ".yml", ".teml"], "image/*": [".png", ".jpg", ".jpeg", ".gif", ".svg", ".webp", ".avif"] } }] }); }
   catch { return; }
   openFiles(await Promise.all(hs.map(h => h.getFile())), hs);
 });
 // Several files open as one model split across files: the one with include is the root, and the
 // others are its parts, matched by file name, since a file picker doesn't give their folders.
+// Images opened with it are its wireframes, matched by file name in the same way.
+let pictures = [];
 async function openFiles(list, handles = []) {
-  const files = [...(list ?? [])];
-  if (!files.length || !keepEdits()) return;
+  const all = [...(list ?? [])], isPic = f => !!imageType(f.name), files = all.filter(f => !isPic(f));
+  if (!files.length) return all.length && say("Open the model's TEML file with its wireframes, not the images on their own.");
+  if (!keepEdits()) return;
   let read;
   try { read = await Promise.all(files.map(async f => ({ name: f.name, text: await f.text() }))); }
   catch { return say(`Couldn't read ${files.map(f => f.name).join(", ")}.`); }
+  pictures.forEach(u => URL.revokeObjectURL(u));
+  const byName = new Map(all.filter(isPic).map(f => [f.name, URL.createObjectURL(new Blob([f], { type: imageType(f.name) }))]));
+  pictures = [...byName.values()];
   const root = read.find(f => /^include\s*:/m.test(f.text)) ?? read[0];
-  load(root.text, root.name);
+  load(root.text, root.name, null, {}, false, byName.size ? key => byName.get(key.split("/").pop()) ?? null : null);
   setFile(root.name, handles.find(h => h?.name === root.name) ?? null);
   const parts = {};
   for (const p of board.include) { const f = read.find(f => f !== root && f.name === p.split("/").pop()); if (f) parts[p] = f.text; }
-  if (Object.keys(parts).length) { board.parts = parts; say(`Opened ${root.name}${partsNote()}`); }
+  if (Object.keys(parts).length) board.parts = parts;
+  if (Object.keys(parts).length || byName.size) say(`Opened ${root.name}${partsNote()}${byName.size ? ` ${byName.size === 1 ? "One image is" : `${byName.size} images are`} shown as wireframes.` : ""}`);
   saveDraft();
 }
 $("file").addEventListener("change", e => { openFiles(e.target.files); e.target.value = ""; });
@@ -803,7 +825,7 @@ async function fromLocation() {
       const res = await fetch(url);
       if (!res.ok) throw new Error(`${res.status} ${res.statusText}`.trim());
       const name = url.split("/").pop() || url;
-      load(await res.text(), name);
+      load(await res.text(), name, null, {}, false, new URL(url, location.href).href);
       // Parts are fetched from beside the root (spec §3.2).
       if (!board.include.length) return say(status.textContent + draftNote());
       const parts = {}, at = new URL(url, location.href);
@@ -817,7 +839,7 @@ async function fromLocation() {
   const msg = status.textContent, draft = readDraft();
   // Otherwise carry on from the last visit, with the file it was saved to.
   if (draft?.text && !msg) {
-    load(draft.text, null, null, draft.parts ?? {});
+    load(draft.text, null, null, draft.parts ?? {}, false, draft.gh ? ghAssets(draft.gh) : null);
     gh = draft.gh ?? null;
     setFile(draft.name, (await storedHandle()) ?? null);
     setModified(!!draft.unsaved);

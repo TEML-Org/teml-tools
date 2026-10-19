@@ -4,6 +4,8 @@ import { test } from "node:test";
 import assert from "node:assert/strict";
 import fs from "fs";
 import { parse, mergedText } from "../teml-core.mjs";
+// The model without the file each item is written in, which differs between a split model and one file.
+const unwritten = m => JSON.parse(JSON.stringify(m, (k, v) => (k === "file" ? undefined : v)));
 
 const here = f => new URL(f, import.meta.url).pathname;
 const read = f => fs.readFileSync(f, "utf8");
@@ -80,7 +82,7 @@ test("the split hotel example is the same model as the single file", () => {
   assert.deepEqual(parse(splitRoot).include, ["setting-up.teml.yaml", "booking.teml.yaml", "housekeeping.teml.yaml"]);
   const r = parse(splitRoot, { parts: splitParts });
   assert.deepEqual(r.problems, []);
-  assert.deepEqual(r.model, parse(read(here("../spec/Examples/hotel.teml.yaml"))).model);
+  assert.deepEqual(unwritten(r.model), unwritten(parse(read(here("../spec/Examples/hotel.teml.yaml"))).model));
 });
 
 test("a problem in a part names the part and its line", () => {
@@ -117,7 +119,7 @@ test("mergedText writes a model with parts as one document", () => {
   const text = mergedText(parse(splitRoot, { parts: splitParts }).data);
   assert.ok(!/^include:/m.test(text));
   assert.deepEqual(parse(text).problems, []);
-  assert.deepEqual(parse(text).model, parse(splitRoot, { parts: splitParts }).model);
+  assert.deepEqual(unwritten(parse(text).model), unwritten(parse(splitRoot, { parts: splitParts }).model));
 });
 
 test("existing is read as true or false, and anything else is E5", () => {

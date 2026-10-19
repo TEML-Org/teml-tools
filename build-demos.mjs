@@ -1,5 +1,5 @@
 // Builds one page with a board per feature example. Usage: node build-demos.mjs <out.html>
-import { boardData } from "./board-data.mjs";
+import { boardData, wireframes } from "./board-data.mjs";
 import { page } from "./page.mjs";
 import fs from "fs";
 const ex = f => new URL("./spec/Examples/" + f, import.meta.url).pathname;
@@ -46,6 +46,16 @@ const DEMOS = [
     ],
   },
   {
+    key: "wireframes", tab: "Wireframes", file: ex("features/wireframes.teml.yaml"), select: "CheckIn",
+    title: "Wireframes",
+    intro: "A screen can show a picture of itself. The screen has a wireframe of its own, and a slice can give its own instead, showing the screen as it looks in that slice: here the front-desk console with its arrivals list, and with the check-in dialog open.",
+    notice: [
+      "Each <b>Front Desk Console</b> sticky shows the wireframe for its slice. <b>Check Out</b> gives none, so it shows the screen's own.",
+      "Click a screen to see its wireframe large in the details, then click the picture, or press <b>v</b>, to see it full size. The arrow keys step through every wireframe on the board.",
+      "The toolbar's <b>Wireframes</b> button hides the pictures for a more compact board.",
+    ],
+  },
+  {
     key: "hotel", tab: "Full model: hotel", file: ex("hotel.teml.yaml"), select: "RecordPayment",
     title: "Everything together: the hotel",
     intro: "The classic Event Modeling hotel example, with four actors, five view slices, two automations, and a payment provider that calls our API.",
@@ -56,7 +66,8 @@ const DEMOS = [
     ],
   },
 ];
-const data = DEMOS.map(({ file, ...d }) => { const { source, file: name, facts } = boardData(file); return { ...d, source, file: name, facts }; });
+// Each example's wireframes are built in, by their path from the example's folder.
+const data = DEMOS.map(({ file, ...d }) => { const { source, file: name, facts } = boardData(file); return { ...d, source, file: name, facts, assets: wireframes(file) }; });
 const out = process.argv[2] ?? "out/demos.html";
 fs.writeFileSync(out, page("demo-template.html", { DATA: data }));
 console.log("wrote", out, fs.statSync(out).size, "bytes");
