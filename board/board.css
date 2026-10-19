@@ -184,6 +184,32 @@
   /* The ER diagram (er.js): a window over the page, entities as tables in columns by kind. */
   .kind.agg { background: var(--agg); } .kind.type { background: var(--surface); color: var(--ink); border: 1px solid var(--screen-edge); }
   .detail h2 .er-open { margin-left: auto; font-size: 12.5px; font-weight: 500; text-transform: none; letter-spacing: 0; color: var(--muted); }
+  /* Wireframes: a thumbnail on a screen sticky, a picture in the details, one full size (.wfv). */
+  .note.has-thumb { justify-content: flex-start; }
+  .note .thumb { display: block; margin-top: 4px; height: 78px; border-radius: 2px; overflow: hidden; background: var(--label-bg); border: 1px solid var(--line); }
+  .note .thumb img { display: block; width: 100%; height: 100%; object-fit: cover; object-position: top left; }
+  .note .thumb.missing { background: repeating-linear-gradient(135deg, var(--label-bg) 0 6px, transparent 6px 12px); }
+  .note .thumb.missing img { visibility: hidden; }
+  .wf { margin: 0; display: grid; gap: 6px; }
+  .wf-open { display: block; padding: 0; border: 1px solid var(--line); border-radius: 6px; overflow: hidden; background: var(--label-bg); cursor: zoom-in; max-width: 100%; }
+  .wf-open img { display: block; width: 100%; height: auto; max-height: 420px; object-fit: contain; background: #fff; }
+  .wf-open:focus-visible { outline: 2px solid var(--focus); outline-offset: 2px; }
+  .wf .none, .wfv-img .none { display: none; padding: 18px; color: var(--muted); font-size: 13px; }
+  .wf.missing img, .wfv-img.missing img { display: none; }
+  .wf.missing .none, .wfv-img.missing .none { display: block; }
+  .wf figcaption, .wf-link { font-size: 12.5px; color: var(--muted); margin: 0; display: flex; gap: 6px; align-items: center; flex-wrap: wrap; }
+  .wf .path, .wf-link .path, .wfv-path { font-family: var(--mono); font-size: 12px; overflow-wrap: anywhere; }
+  .wf-link a { color: inherit; }
+  dialog.wfv { width: min(1280px, 96vw); max-height: 94vh; max-width: none; padding: 0; border: 1px solid var(--line); border-radius: 10px; background: var(--surface); color: var(--ink); box-shadow: 0 16px 48px rgba(0,0,0,.3); }
+  dialog.wfv[open] { display: grid; grid-template-rows: auto minmax(0, 1fr) auto; }
+  dialog.wfv::backdrop { background: rgba(10, 14, 18, .6); }
+  .wfv-title .muted { color: var(--muted); font-weight: 400; }
+  .wfv-n { font-size: 13px; color: var(--muted); font-variant-numeric: tabular-nums; }
+  .wfv-img { overflow: auto; padding: 16px; background: var(--board); display: grid; place-items: center; min-height: 0; }
+  .wfv-img img { display: block; max-width: 100%; max-height: calc(94vh - 120px); object-fit: contain; background: #fff; box-shadow: 0 1px 4px rgba(0,0,0,.2); }
+  .wfv-path { margin: 0; padding: 8px 16px 10px; color: var(--muted); border-top: 1px solid var(--line); }
+  .zoom button[aria-pressed="true"] { background: var(--label-bg); box-shadow: inset 0 -2px 0 var(--ink); }
+  .zoom button[aria-pressed="false"] { color: var(--muted); }
   dialog.er { width: min(1280px, 96vw); height: 90vh; max-width: none; max-height: none; padding: 0; border: 1px solid var(--line); border-radius: 10px; background: var(--surface); color: var(--ink); box-shadow: 0 16px 48px rgba(0,0,0,.3); }
   dialog.er[open] { display: grid; grid-template-rows: auto auto minmax(0, 1fr); }
   dialog.er::backdrop { background: rgba(10, 14, 18, .45); }

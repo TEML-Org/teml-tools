@@ -43,8 +43,14 @@
 // selection's props and the aggregates, commands, events, read models and types they connect to,
 // including every one sharing an identifier with it. el.showEr(id) opens it on an entity ("evt:RoomBooked",
 // "agg:BookingAgg", …), or on the selection; Show on board selects the entity, firing "teml-select" (how "link").
+// Wireframes (spec §10.2, §12.5, §12.6): each screen sticky shows its wireframe; the toolbar's Wireframes
+// button hides the thumbnails, and v (or a click on the picture in the details) opens one full size.
+// A relative path is loaded from beside the file it is written in: with src, from where src is; with
+// inline TEML, from the page. A page that sets source says where with el.assetBase = the root file's
+// URL, or loads them itself with el.assets = key => URL (or a promise of one, or null), key being the
+// path from the root file's folder ("wireframes/check-in.svg", "parts/wireframes/a.png").
 import { parse, mergedText } from "../teml-core.mjs";
-import { mountBoard, toSVG, findSlices } from "./board.js";
+import { mountBoard, toSVG, findSlices, wireframeOf, isImage } from "./board.js";
 import { mountEr } from "./er.js";
 import { diff } from "../diff.mjs";
 import { epics, showEpic, tagSlices } from "../epics.mjs";
@@ -52,6 +58,7 @@ import tokens from "./tokens.css";
 import css from "./board.css";
 import ui from "./toolbar.html";
 
+const wfPicture = (m, s, r) => { const wf = wireframeOf(m, s, r); return !!wf && isImage(wf.path); };
 const esc = s => String(s).replace(/[&<>"]/g, c => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;" })[c]);
 // Inline TEML sits indented inside HTML; remove the indent its lines share.
 const dedent = t => {
@@ -60,10 +67,25 @@ const dedent = t => {
   return lines.map(l => l.slice(pad)).join("\n") + "\n";
 };
 
+// The board last clicked. When a click leaves nothing focused (Safari, some remote desktops and
+// embedding apps), a key pressed next reaches the page, not the board; it's sent on to that board.
+let lastBoard = null;
+addEventListener("keydown", e => {
+  const a = document.activeElement;
+  if (e.defaultPrevented || !lastBoard?.isConnected || (a && a !== document.body && a !== document.documentElement)) return;
+  if (e.ctrlKey || e.metaKey || e.altKey || e.key.length > 1 && !e.key.startsWith("Arrow") && e.key !== "Home" && e.key !== "End") return;
+  lastBoard.focusSelection();
+  const to = lastBoard.shadowRoot?.activeElement;
+  if (!to) return;
+  e.preventDefault();
+  to.dispatchEvent(new KeyboardEvent("keydown", { key: e.key, code: e.code, shiftKey: e.shiftKey, bubbles: true, composed: true }));
+});
+
 class TemlBoard extends HTMLElement {
   static observedAttributes = ["src", "select", "split", "hide-details", "epic"];
   #shadow; #ctl = null; #model = null; #problems = []; #source = null; #started = false; #req = 0; #stale = false; #base = null; #baseAfter = false; #changes = null;
   #parts = {}; #include = []; #data = null; #shown = null; #elements = () => []; #elementAt = () => null; #moreKeys = []; #er = null;
+  #assetBase = null; #assets = null; #urls = new Map(); #thumbs = true;
 
   constructor() {
     super();
@@ -76,6 +98,11 @@ class TemlBoard extends HTMLElement {
     this.#finder();
     this.#keys();
     this.#shadow.querySelector(".er-toggle").addEventListener("click", () => this.showEr());
+    this.#shadow.querySelector(".wf-toggle").addEventListener("click", e => {
+      this.#thumbs = !this.#thumbs;
+      e.currentTarget.setAttribute("aria-pressed", this.#thumbs);
+      if (this.#model) this.#draw(this.#model);
+    });
     this.#shadow.querySelector(".epic-select").addEventListener("change", e => {
       const v = e.target.value;
       this.epic = v === "all" ? null : v === "none" ? "" : v.slice(2);
@@ -190,7 +217,7 @@ class TemlBoard extends HTMLElement {
   set moreKeys(k) { this.#moreKeys = k ?? []; this.#keyList(); }
   #keyList() {
     const KEYS = [["h j k l", "Move left, down, up or right to the nearest sticky and select it (arrow keys too)"], ["w  b", "Next or previous slice"],
-      ["gg  G", "First or last slice"], ["e", "ER diagram of the selection"], ["/", "Find a slice"], ["Enter", "Select"], ["?", "Show or hide these keys"], ...this.#moreKeys];
+      ["gg  G", "First or last slice"], ["e", "ER diagram of the selection"], ["v", "Wireframe of the selection, full size"], ["/", "Find a slice"], ["Enter", "Select"], ["?", "Show or hide these keys"], ...this.#moreKeys];
     this.#shadow.querySelector(".keys-help dl").innerHTML = KEYS.map(([k, w]) => `<dt>${k.split(/\s+/).map(x => x === "or" ? " or " : `<kbd>${esc(x)}</kbd>`).join("")}</dt><dd>${esc(w)}</dd>`).join("");
   }
   #keys() {
@@ -290,6 +317,7 @@ class TemlBoard extends HTMLElement {
   connectedCallback() {
     if (this.#started) return;
     this.#started = true;
+    this.addEventListener("pointerdown", () => { lastBoard = this; });
     // Inline TEML is parsed after the element's children are, which may be later than now.
     if (document.readyState === "loading") document.addEventListener("DOMContentLoaded", () => this.#loadInitial(), { once: true });
     else queueMicrotask(() => this.#loadInitial());
@@ -299,6 +327,7 @@ class TemlBoard extends HTMLElement {
     if (this.#model || this.#source !== null) return;
     if (this.hasAttribute("src")) return this.#fetch(this.getAttribute("src"));
     const inline = this.querySelector('script[type="text/teml"]')?.textContent ?? this.textContent;
+    this.#assetBase ??= document.baseURI;
     if (inline.trim()) this.source = dedent(inline);
   }
 
@@ -326,6 +355,7 @@ class TemlBoard extends HTMLElement {
       }));
       if (req !== this.#req) return;
       this.#parts = parts;
+      this.#assetBase = at.href; this.#urls.clear();
       this.source = text;
     } catch (e) {
       if (req !== this.#req) return;
@@ -348,6 +378,20 @@ class TemlBoard extends HTMLElement {
     if (model) this.#draw(model);
     this.#showProblems();
     this.#emit();
+  }
+
+  // ---- wireframes: where relative paths load from, cached by path until that changes ----
+  get assetBase() { return this.#assetBase; }
+  set assetBase(url) { this.#assetBase = url ?? null; this.#assetsChanged(); }
+  get assets() { return this.#assets; }
+  set assets(fn) { this.#assets = typeof fn === "function" ? fn : null; this.#assetsChanged(); }
+  #assetsChanged() { this.#urls.clear(); if (this.#model) this.#draw(this.#model); }
+  #asset(key) {
+    if (!this.#urls.has(key)) {
+      const base = this.#assetBase;
+      this.#urls.set(key, Promise.resolve(this.#assets ? this.#assets(key) : base ? new URL(key, base).href : null).catch(() => null));
+    }
+    return this.#urls.get(key);
   }
 
   get parts() { return this.#parts; }
@@ -400,7 +444,9 @@ class TemlBoard extends HTMLElement {
     root.querySelector(".scroller").setAttribute("aria-label", `${m.metadata?.name ?? "Event model"} board${epic === null ? "" : `, ${epic ? `epic ${epic}` : "slices with no epic"}`}`);
     const empty = epic === null ? undefined : epic ? `No slice has <code>Epic: ${esc(epic)}</code>. Choose another epic, or All slices.` : "Every slice has an epic. Choose one, or All slices.";
     this.#ctl = mountBoard(root, this.#shown, { select: keep?.selected() ?? this.getAttribute("select"), zoom: keep?.zoom(), reveal: !keep, changes: this.#changes, baseAfter: this.#baseAfter, empty,
-      onSelect: (nid, how) => this.#picked(nid, how), onEr: id => this.showEr(id) });
+      thumbs: this.#thumbs, asset: key => this.#asset(key), onSelect: (nid, how) => this.#picked(nid, how), onEr: id => this.showEr(id) });
+    // The Wireframes button, once any screen shows a picture (with an epic, any of the whole model's).
+    root.querySelector(".wf-group").hidden = !m.slices.some(s => (s.kind === "view" ? s.readBy : [s.trigger]).some(r => wfPicture(m, s, r)));
     if (was) this.show(was, { scroll: false });
     this.#er = mountEr(root, m, { onShow: at => this.#fromEr(at), onClose: () => this.focusSelection() });
     if (erWas) this.#er.open(erWas);

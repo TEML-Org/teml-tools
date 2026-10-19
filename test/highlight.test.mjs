@@ -11,7 +11,7 @@ const colour = (src, model = parse(src).model) => highlight(src, names(model));
 
 test("the coloured text is the source, character for character, for every example", () => {
   const files = ["hotel.teml.yaml", "user-sketch.teml.yaml", "user-compliant.teml.yaml",
-    ...fs.readdirSync(spec("features")).map(f => "features/" + f), ...fs.readdirSync(spec("hotel-split")).map(f => "hotel-split/" + f)];
+    ...fs.readdirSync(spec("features")).filter(f => f.endsWith(".yaml")).map(f => "features/" + f), ...fs.readdirSync(spec("hotel-split")).filter(f => f.endsWith(".yaml")).map(f => "hotel-split/" + f)];
   for (const f of files) {
     const src = fs.readFileSync(spec(f), "utf8");
     assert.equal(text(colour(src)), src, f);

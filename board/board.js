@@ -5,7 +5,11 @@
 // opts.changes, a diff() result from diff.mjs, marks the slices added or changed since a base
 // version; the SVG export leaves the marks out. With opts.baseAfter the base is the later version,
 // the diff runs from this one to it, and the slices it changes or removes are marked.
-const NOTE_W = 140, NOTE_H = 54, GAP = 12, PAD = 16, LABEL_W = 136, SUB_GAP = 40, HEAD_H = 64;
+// Wireframes (spec §10.2, §12.5, §12.6, C.4): a screen sticky shows its wireframe as a thumbnail,
+// unless opts.thumbs is false; the details show it large, and it opens full size (.wfv dialog, or v).
+// opts.asset(key) turns a relative path into a URL to load (a string, a promise of one, or null when
+// it can't be loaded); key is the path relative to the root file's folder (assetKey). URLs load as they are.
+const NOTE_W = 140, NOTE_H = 54, GAP = 12, PAD = 16, LABEL_W = 136, SUB_GAP = 40, HEAD_H = 64, THUMB_H = 84;
 const COL_W = NOTE_W * 2 + SUB_GAP + 44;
 // Slice metadata (§12.7) sits under each heading, one row per entry; the headings grow to the longest.
 const META_ROW = 16;
@@ -24,7 +28,32 @@ const KIND = { screen: "Screen", automation: "Automation", system: "API call", c
 const esc = s => String(s).replace(/[&<>"]/g, c => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;" })[c]);
 const spaced = n => String(n).replace(/([a-z])([A-Z])/g, "$1 $2");
 const kindName = k => KIND[k] ?? spaced(k);
+// A picture of a mockup, a camera-less frame: the mark for a screen with a wireframe.
+const PICTURE = '<svg width="11" height="11" viewBox="0 0 16 16" aria-hidden="true"><path fill="currentColor" d="M1.5 2.5h13v11h-13zM3 4v6.6l3-3 2.5 2.5L10 8.6l3 3V4zm8 1.2a1.3 1.3 0 110 2.6 1.3 1.3 0 010-2.6z"/></svg>';
 let uid = 0;
+
+// ---- wireframes ----
+// The wireframe a screen shows in a slice: the slice's own (§12.5, §12.6), else the screen's (§10.2),
+// as { path, file }, file being the part it is written in (null for the root file), or null.
+export function wireframeOf(M, s, ref) {
+  if (ref?.kind !== "screen") return null;
+  if (ref.wireframe) return { path: ref.wireframe, file: s.file ?? null, own: true };
+  const d = M.screens.find(x => x.name === ref.name);
+  return d?.wireframe ? { path: d.wireframe, file: d.file ?? null, own: false } : null;
+}
+const hasScheme = p => /^[a-z][a-z0-9+.-]*:/i.test(p);
+// Shown as a picture: an image file, by its extension, or a data: image. Anything else is a link.
+export const isImage = p => /^data:image\//i.test(p) || /\.(png|jpe?g|gif|svg|webp|avif)$/i.test(p.split(/[?#]/)[0]);
+// A relative path as a path from the root file's folder, so a page can find the file; null for a URL.
+// It starts with ../ when it leads out of that folder.
+export function assetKey(path, file) {
+  if (hasScheme(path) || path.startsWith("/")) return null;
+  const root = "https://x/0/1/2/3/4/5/6/7/8/9/", at = new URL(path, new URL(file ?? "", root)).pathname.split("/").slice(1);
+  const dirs = root.split("/").slice(3, -1);
+  let same = 0;
+  while (same < dirs.length && same < at.length - 1 && at[same] === dirs[same]) same++;
+  return decodeURIComponent("../".repeat(dirs.length - same) + at.slice(same).join("/"));
+}
 
 export function facts(M) {
   const changes = M.slices.filter(s => s.kind === "change");
@@ -77,7 +106,8 @@ export function findSlices(M, query, limit = 8) {
 }
 
 // Notes and slices are identified by slice index, so names repeated across slices stay distinct.
-export function layout(M) {
+// opts.thumbs: screens with an image wireframe grow to show it, and so does their lane's row.
+export function layout(M, { thumbs = false } = {}) {
   const screenActor = new Map(M.screens.map(s => [s.name, s.actor]));
   const actorLane = name => (screenActor.get(name) ? "actor:" + screenActor.get(name) : "screens");
   const triggerLane = t => (t.kind === "automation" ? "automation" : t.kind === "system" ? "sys:" + t.name : actorLane(t.name));
@@ -89,6 +119,7 @@ export function layout(M) {
   const put = (n, lane, sub) => {
     const key = lane + "|" + sub, c = cols[n.slice];
     n.lane = lane; n.sub = sub; n.row = c.get(key) ?? 0; c.set(key, n.row + 1);
+    if (n.kind === "screen") { n.wf = wireframeOf(M, M.slices[n.slice], n.ref); n.thumb = thumbs && !!n.wf && isImage(n.wf.path); }
     notes.push(n); return n;
   };
   M.slices.forEach((s, i) => {
@@ -96,10 +127,10 @@ export function layout(M) {
       const v = put({ id: `${i}:view`, kind: "view", name: s.view, slice: i, ref: { name: s.view, touched: [] }, todo: todos.has(s.view) }, "mid", 0);
       // Readers sit to the right of the read model: on the timeline the read model
       // must exist before a screen can show it, so information flows left to right.
-      s.readBy.forEach((r, k) => edges.push({ a: v, b: put({ id: `${i}:read:${k}`, kind: r.kind, name: r.name, slice: i }, triggerLane(r), 1), t: "read" }));
+      s.readBy.forEach((r, k) => edges.push({ a: v, b: put({ id: `${i}:read:${k}`, kind: r.kind, name: r.name, slice: i, ref: r }, triggerLane(r), 1), t: "read" }));
       return;
     }
-    const trig = s.trigger ? put({ id: `${i}:trig`, kind: s.trigger.kind, name: s.trigger.name, slice: i }, triggerLane(s.trigger), 0) : null;
+    const trig = s.trigger ? put({ id: `${i}:trig`, kind: s.trigger.kind, name: s.trigger.name, slice: i, ref: s.trigger }, triggerLane(s.trigger), 0) : null;
     const cmd = put({ id: `${i}:cmd`, kind: "cmd", name: s.command.name, slice: i, inferred: s.command.inferred }, "mid", 0);
     if (trig) edges.push({ a: trig, b: cmd, t: "down" });
     const evs = s.events.map((e, k) => put({ id: `${i}:evt:${k}`, kind: "evt", name: e.name, slice: i, ev: e }, s.agg ? "agg:" + s.agg : "noagg", 0));
@@ -112,7 +143,10 @@ export function layout(M) {
   const laneIds = new Set(notes.map(n => n.lane)); laneIds.add("mid");
   const lanes = [];
   const rowsOf = lid => Math.max(1, ...cols.flatMap(c => [...c].filter(([k]) => k.startsWith(lid + "|")).map(([, v]) => v)));
-  const addLane = (lid, label, sub, undeclared) => laneIds.has(lid) && lanes.push({ id: lid, label, sub, rows: rowsOf(lid), undeclared });
+  // A lane's rows are as tall as its tallest sticky: a screen showing its wireframe is taller.
+  const rowH = new Map();
+  notes.forEach(n => { n.h = NOTE_H + (n.thumb ? THUMB_H : 0); rowH.set(n.lane, Math.max(rowH.get(n.lane) ?? NOTE_H, n.h)); });
+  const addLane = (lid, label, sub, undeclared) => laneIds.has(lid) && lanes.push({ id: lid, label, sub, rows: rowsOf(lid), rowH: rowH.get(lid) ?? NOTE_H, undeclared });
   const group = (prefix, declared, sub, name = n => n) => {
     const known = new Set(declared.map(d => d.name));
     declared.forEach(d => addLane(prefix + d.name, name(d.name), sub));
@@ -128,13 +162,13 @@ export function layout(M) {
   addLane("noagg", "No aggregate", "Events");
   const headH = headHeight(M);
   let y = headH;
-  for (const l of lanes) { l.y = y; l.h = l.rows * (NOTE_H + GAP) - GAP + PAD * 2; y += l.h; }
+  for (const l of lanes) { l.y = y; l.h = l.rows * (l.rowH + GAP) - GAP + PAD * 2; y += l.h; }
   const W = LABEL_W + M.slices.length * COL_W + 16, H = y;
-  const laneY = new Map(lanes.map(l => [l.id, l.y]));
+  const laneOf = new Map(lanes.map(l => [l.id, l]));
   notes.forEach(n => {
-    const x0 = LABEL_W + n.slice * COL_W + 22;
+    const x0 = LABEL_W + n.slice * COL_W + 22, l = laneOf.get(n.lane);
     n.x = n.sub ? x0 + NOTE_W + SUB_GAP : x0;
-    n.y = laneY.get(n.lane) + PAD + n.row * (NOTE_H + GAP);
+    n.y = l.y + PAD + n.row * (l.rowH + GAP);
   });
   return { notes, edges, lanes, W, H, headH };
 }
@@ -142,11 +176,11 @@ export function layout(M) {
 function path(e) {
   const a = e.a, b = e.b;
   if (e.t === "down") {
-    const x1 = a.x + NOTE_W / 2, y1 = a.y + NOTE_H, x2 = b.x + NOTE_W / 2, y2 = b.y - 3, d = Math.max(16, (y2 - y1) / 2);
+    const x1 = a.x + NOTE_W / 2, y1 = a.y + a.h, x2 = b.x + NOTE_W / 2, y2 = b.y - 3, d = Math.max(16, (y2 - y1) / 2);
     return `M${x1},${y1} C${x1},${y1 + d} ${x2},${y2 - d} ${x2},${y2}`;
   }
   // event -> read model, and read model -> reader: rightwards, then up into the target
-  const x1 = a.x + NOTE_W, y1 = a.y + NOTE_H / 2, x2 = b.x + NOTE_W / 2, y2 = b.y + NOTE_H + 3;
+  const x1 = a.x + NOTE_W, y1 = a.y + a.h / 2, x2 = b.x + NOTE_W / 2, y2 = b.y + b.h + 3;
   return `M${x1},${y1} C${x2},${y1} ${x2},${y1 + (y2 - y1) * 0.35} ${x2},${y2}`;
 }
 
@@ -270,9 +304,9 @@ export function mountBoard(root, M, opts = {}) {
     board.style.width = board.style.height = "";
     board.innerHTML = `<p class="empty">${opts.empty ?? "This model has no slices yet. Add one under <code>slices:</code> to see the board."}</p>`;
     detail.innerHTML = "";
-    return { select() {}, selectId: () => false, selectedId: () => null, erId: () => null, focus() {}, destroy: () => ac.abort(), width: 0, zoom: () => opts.zoom, selected: () => null };
+    return { select() {}, selectId: () => false, selectedId: () => null, erId: () => null, focus() {}, destroy: () => ac.abort(), width: 0, zoom: () => opts.zoom, selected: () => null, viewWireframe: () => false, wireframes: 0 };
   }
-  const { notes, edges, lanes, W, H, headH } = layout(M);
+  const { notes, edges, lanes, W, H, headH } = layout(M, { thumbs: opts.thumbs !== false });
   const changes = M.slices.filter(s => s.kind === "change"), viewSlices = M.slices.filter(s => s.kind === "view");
   const screenActor = new Map(M.screens.map(s => [s.name, s.actor]));
   const sliceOf = s => M.slices.indexOf(s);
@@ -306,15 +340,38 @@ export function mountBoard(root, M, opts = {}) {
     head += `<button type="button" class="col-head${s.status === "Declined" ? " declined" : ""}" data-id="slice:${i}" tabindex="-1" aria-label="${esc(label)}" style="left:${x + 18}px;width:${COL_W - 36}px;height:${HEAD_H}px"><span class="sn">${esc(spaced(s.name))}</span><span class="meta">${kind}${chg}${origin(s)}${st}${nSpecs ? `<span>${nSpecs}</span>` : ""}</span></button>`;
   });
   notes.forEach(n => {
-    const k = n.kind === "automation" ? `${GEAR}${KIND.automation}` : n.kind === "system" ? `${PLUG}${KIND.system}` : n.todo ? `${CHECKS}${KIND.todo}` : n.inferred ? "Command · inferred" : esc(kindName(n.kind));
-    const label = `${n.inferred ? "Inferred command" : kindName(noteKind(n))} ${spaced(n.name)}, in ${laneLabel.get(n.lane)}, slice ${spaced(M.slices[n.slice].name)}`;
-    html += `<button type="button" class="note ${esc(noteKind(n))}${n.inferred ? " inferred" : ""}${isDeclined(M, n) ? " declined" : ""}" data-id="${n.id}" data-slice="${n.slice}" tabindex="-1" aria-label="${esc(label)}" style="left:${n.x}px;top:${n.y}px;width:${NOTE_W}px;height:${NOTE_H}px"><span class="k" aria-hidden="true">${k}</span><span class="nm" aria-hidden="true">${esc(spaced(n.name))}</span></button>`;
+    const k = n.kind === "automation" ? `${GEAR}${KIND.automation}` : n.kind === "system" ? `${PLUG}${KIND.system}` : n.todo ? `${CHECKS}${KIND.todo}` : n.inferred ? "Command · inferred"
+      : n.wf && !n.thumb ? `${esc(kindName(n.kind))}${PICTURE}` : esc(kindName(n.kind));
+    const label = `${n.inferred ? "Inferred command" : kindName(noteKind(n))} ${spaced(n.name)}${n.wf ? ", with a wireframe" : ""}, in ${laneLabel.get(n.lane)}, slice ${spaced(M.slices[n.slice].name)}`;
+    const thumb = n.thumb ? `<span class="thumb" aria-hidden="true"><img alt="" loading="lazy" data-wf="${n.id}"></span>` : "";
+    html += `<button type="button" class="note ${esc(noteKind(n))}${n.inferred ? " inferred" : ""}${n.thumb ? " has-thumb" : ""}${isDeclined(M, n) ? " declined" : ""}" data-id="${n.id}" data-slice="${n.slice}" tabindex="-1" aria-label="${esc(label)}" style="left:${n.x}px;top:${n.y}px;width:${NOTE_W}px;height:${n.h}px"><span class="k" aria-hidden="true">${k}</span><span class="nm" aria-hidden="true">${esc(spaced(n.name))}</span>${thumb}</button>`;
   });
   html += `<svg width="${W}" height="${H}" viewBox="0 0 ${W} ${H}" aria-hidden="true"><defs>
     <marker id="arrow-${id}" class="m-arrow" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0,0 L10,5 L0,10 z"/></marker>
     <marker id="arrowHot-${id}" class="m-hot" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0,0 L10,5 L0,10 z"/></marker></defs>
     ${edges.map((e, i) => `<path class="edge${isDeclined(M, e.a) ? " declined" : ""}" data-e="${i}" d="${path(e)}" marker-end="url(#arrow-${id})"/>`).join("")}</svg>`;
   board.innerHTML = `<div class="heads" style="width:${W}px;height:${headH}px">${head}</div>` + html;
+
+  // ---- wireframes: each loads once per board, by the URL opts.asset gives its path ----
+  const wfNotes = notes.filter(n => n.wf), wfOf = new Map(wfNotes.map(n => [n.id, n]));
+  const urls = new Map();
+  const urlOf = wf => {
+    const id = wf.path + "\n" + (wf.file ?? "");
+    if (!urls.has(id)) {
+      const key = assetKey(wf.path, wf.file);
+      urls.set(id, Promise.resolve(key === null ? wf.path : opts.asset?.(key) ?? null).catch(() => null));
+    }
+    return urls.get(id);
+  };
+  // Fills each img[data-wf] under el; a wireframe that can't be loaded shows its path instead.
+  const fill = el => el.querySelectorAll("img[data-wf]").forEach(img => {
+    const n = wfOf.get(img.dataset.wf);
+    if (!n) return;
+    const missing = () => img.closest(".thumb, .wf")?.classList.add("missing");
+    img.addEventListener("error", missing, { once: true, ...on });
+    urlOf(n.wf).then(u => { if (ac.signal.aborted) return; if (u) img.src = u; else missing(); });
+  });
+  fill(board);
 
   // ---- zoom ----
   let zoom = 0.8;
@@ -373,7 +430,7 @@ export function mountBoard(root, M, opts = {}) {
   const triggerText = (t, nid) => t.kind === "automation" ? `Automation ${sel(nid, spaced(t.name))}`
     : t.kind === "system" ? `External system ${sel(nid, spaced(t.name))} <span class="muted">(calls our API)</span>`
     : `Screen ${sel(nid, spaced(t.name))}${who(t.name)}`;
-  function sliceSummary(s) {
+  function sliceSummary(s, withScreens = false) {
     const i = sliceOf(s);
     const head = `<h2><span class="kind slice">${s.kind === "view" ? "View slice" : "Slice"}</span>${esc(spaced(s.name))}${erBtn(erId("slice:" + i))}</h2>`;
     const ch = changeOf.get(s.name);
@@ -381,7 +438,7 @@ export function mountBoard(root, M, opts = {}) {
     const changes = !ch ? "" : ch.change === "added" ? `<dt>Changes</dt><dd>Added in this version</dd>`
       : ch.change === "removed" ? `<dt>Changes</dt><dd>Removed in the later version</dd>`
       : `<dt>${opts.baseAfter ? "Changes in the later version" : "Changes"}</dt><dd><ul class="changes">${ch.details.map(d => `<li>${what(d)}</li>`).join("")}</ul></dd>`;
-    const story = s.userStory?.trim() ? `<div class="story"><h3>User story</h3><p>${esc(s.userStory.trim())}</p></div>` : "";
+    const story = (s.userStory?.trim() ? `<div class="story"><h3>User story</h3><p>${esc(s.userStory.trim())}</p></div>` : "") + (withScreens ? sliceFigures(i) : "");
     const meta = changes + (marked ? `<dt>Existing</dt><dd>${s.existing ? "Yes, already built" : "No, new"}</dd>` : "") + `<dt>Status</dt><dd>${esc(s.status ?? "—")}</dd>${s.description ? `<dt>${s.status === "Declined" ? "Why declined" : "Description"}</dt><dd>${esc(s.description)}</dd>` : ""}${s.meta.map(m => `<dt>${esc(m.key)}</dt><dd>${metaValue(m.value)}</dd>`).join("")}`;
     if (s.kind === "view") return `<div class="panel">${head}${story}<dl class="kv">${meta}<dt>Read model</dt><dd>${sel(`${i}:view`, spaced(s.view))}</dd>
         <dt>Read by</dt><dd>${s.readBy.map((r, k) => triggerText(r, `${i}:read:${k}`)).join("<br>") || "—"}</dd></dl><div><h3>Specs</h3>${specsHtml(s)}</div></div>`;
@@ -430,11 +487,25 @@ export function mountBoard(root, M, opts = {}) {
     const shows = viewSlices.filter(o => o.readBy.some(r => r.kind === "screen" && r.name === n.name)).map(o => o.view);
     return `<div class="panel"><h2><span class="kind screen">Screen</span>${esc(spaced(n.name))}</h2>
       ${d.description ? `<p style="margin:0">${esc(d.description)}</p>` : ""}
+      ${figure(n)}
       <dl class="kv"><dt>Actor</dt><dd>${esc(d.actor ? spaced(d.actor) : "—")}</dd>
       <dt>Issues</dt><dd>${slices(changes.filter(o => o.trigger?.kind === "screen" && o.trigger.name === n.name))}</dd>
-      <dt>Shows</dt><dd>${shows.map(v => esc(spaced(v))).join(", ") || "—"}</dd>
-      ${d.wireframe ? `<dt>Wireframe</dt><dd>${esc(d.wireframe)}</dd>` : ""}</dl></div>`;
+      <dt>Shows</dt><dd>${shows.map(v => esc(spaced(v))).join(", ") || "—"}</dd></dl></div>`;
   }
+  // A screen's wireframe in its slice: the picture, which opens full size, or a link or path.
+  function figure(n) {
+    if (!n.wf) return "";
+    const s = M.slices[n.slice], whose = n.wf.own ? `this slice's` : `the screen's own`;
+    const cap = `<figcaption>Wireframe, ${whose} · <span class="path">${esc(n.wf.path)}</span></figcaption>`;
+    if (!isImage(n.wf.path)) {
+      const link = /^https?:\/\//i.test(n.wf.path) ? `<a href="${esc(n.wf.path)}" target="_blank" rel="noopener">${esc(shortLink(n.wf.path))}</a>` : `<span class="path">${esc(n.wf.path)}</span>`;
+      return `<p class="wf-link">${PICTURE} Wireframe, ${whose}: ${link}</p>`;
+    }
+    return `<figure class="wf"><button type="button" class="wf-open" data-wf-open="${n.id}" aria-label="${esc(`Open the wireframe of ${spaced(n.name)} in ${spaced(s.name)} full size`)}" title="Full size (v)">
+      <img alt="${esc(`Wireframe of ${spaced(n.name)} in ${spaced(s.name)}`)}" data-wf="${n.id}"><span class="none">Couldn't load this wireframe.</span></button>${cap}</figure>`;
+  }
+  // A slice's screens with a wireframe, for its summary.
+  const sliceFigures = i => wfNotes.filter(n => n.slice === i).map(figure).join("");
 
   // The ER diagram's entity for a sticky or heading: a command, event or read model is itself; a
   // slice, screen, automation or system shows its slice's first event (a view slice, its read model).
@@ -454,7 +525,8 @@ export function mountBoard(root, M, opts = {}) {
     const i = isSlice ? +nid.slice(6) : n.slice, s = M.slices[i];
     if (!s) return false;
     selected = i; selectedId = nid;
-    detail.innerHTML = isSlice ? sliceSummary(s) : elementPanel(n) + sliceSummary(s);
+    detail.innerHTML = isSlice ? sliceSummary(s, true) : elementPanel(n) + sliceSummary(s, n.kind !== "screen");
+    fill(detail);
     detail.classList.toggle("single", isSlice);
     board.classList.add("focusing");
     const linked = new Set();
@@ -480,16 +552,20 @@ export function mountBoard(root, M, opts = {}) {
     if (how) opts.onSelect?.(nid, how);
     return true;
   }
-  board.addEventListener("click", e => { const b = e.target.closest("[data-id]"); if (b) select(b.dataset.id, false, "click"); }, on);
+  // Safari and Firefox on a Mac don't focus a button that's clicked, so the keys would go nowhere.
+  board.addEventListener("click", e => { const b = e.target.closest("[data-id]"); if (b) { select(b.dataset.id, false, "click"); b.focus({ preventScroll: true }); } }, on);
   detail.addEventListener("click", e => {
     const er = e.target.closest("[data-er]");
     if (er) return opts.onEr?.(er.dataset.er);
+    const wf = e.target.closest("[data-wf-open]");
+    if (wf) return viewWireframe(wf.dataset.wfOpen);
     const b = e.target.closest("[data-go]"); if (b) { select(b.dataset.go, true, "link"); focusItem(b.dataset.go); }
   }, on);
 
   // ---- keyboard: one tab stop for the board. Arrow keys, or h j k l as in Vim, move to the nearest
   // sticky or heading and select it; w and b go to the next and previous slice, gg (or Home) and
   // G (or End) to the first and last; i asks the page to edit the selection's text (opts.onSelect, "edit");
+// v shows the selection's wireframe full size;
   // e opens the ER diagram of the selection (opts.onEr, with the entity's id; see er.js). ----
   const items = () => [...board.querySelectorAll("[data-id]")];
   function rove(el) { if (!el) return; items().forEach(b => b.tabIndex = b === el ? 0 : -1); }
@@ -510,6 +586,7 @@ export function mountBoard(root, M, opts = {}) {
     else if (key === "w" || key === "b") next = headAt(i + (key === "w" ? 1 : -1));
     else if (key === "i") { e.preventDefault(); return opts.onSelect?.(cur.dataset.id, "edit"); }
     else if (key === "e") { e.preventDefault(); return opts.onEr?.(erId(cur.dataset.id)); }
+    else if (key === "v") { e.preventDefault(); return viewWireframe(wireframeFor(cur.dataset.id)); }
     else if (DIRS[key]) {
       const [dx, dy] = DIRS[key], c = center(cur);
       let best = Infinity;
@@ -525,6 +602,43 @@ export function mountBoard(root, M, opts = {}) {
     if (next && next !== cur) { select(next.dataset.id, false, how); next.focus(); }
   }, on);
 
+  // ---- full size: one wireframe at a time, in board order; the arrow keys step through them,
+  // selecting each screen on the board. Needs the .wfv dialog (toolbar.html). ----
+  const pictures = wfNotes.filter(n => isImage(n.wf.path));
+  // The wireframe for a sticky or heading: the screen's own, or the slice's first screen with one.
+  const wireframeFor = nid => (wfOf.has(nid) && isImage(wfOf.get(nid).wf.path) ? nid
+    : pictures.find(n => n.slice === (nid.startsWith("slice:") ? +nid.slice(6) : notes.find(x => x.id === nid)?.slice))?.id ?? null);
+  const dlg = root.querySelector(".wfv");
+  let showing = -1;
+  function viewWireframe(nid) {
+    const at = pictures.findIndex(n => n.id === nid);
+    if (!dlg || at < 0) return false;
+    showing = at;
+    const n = pictures[at], s = M.slices[n.slice];
+    dlg.querySelector(".wfv-title").innerHTML = `<span class="kind screen">Screen</span>${esc(spaced(n.name))} <span class="muted">in ${esc(spaced(s.name))}</span>`;
+    dlg.querySelector(".wfv-n").textContent = `${at + 1} of ${pictures.length}`;
+    dlg.querySelector(".wfv-path").textContent = n.wf.path;
+    const box = dlg.querySelector(".wfv-img");
+    box.classList.remove("missing");
+    box.innerHTML = `<img alt="${esc(`Wireframe of ${spaced(n.name)} in ${spaced(s.name)}`)}" data-wf="${n.id}"><span class="none">Couldn't load ${esc(n.wf.path)}.</span>`;
+    fill(box);
+    dlg.querySelector(".wfv-prev").disabled = at === 0;
+    dlg.querySelector(".wfv-next").disabled = at === pictures.length - 1;
+    if (!dlg.open) dlg.showModal();
+    if (selectedId !== n.id) select(n.id, true, "link");
+    return true;
+  }
+  if (dlg) {
+    const step = d => { if (showing >= 0) viewWireframe(pictures[showing + d]?.id); };
+    dlg.querySelector(".wfv-prev").addEventListener("click", () => step(-1), on);
+    dlg.querySelector(".wfv-next").addEventListener("click", () => step(1), on);
+    dlg.querySelector(".wfv-close").addEventListener("click", () => dlg.close(), on);
+    dlg.addEventListener("keydown", e => { if (e.key === "ArrowLeft" || e.key === "ArrowRight") { e.preventDefault(); step(e.key === "ArrowLeft" ? -1 : 1); } }, on);
+    dlg.addEventListener("close", () => { showing = -1; focusItem(selectedId); }, on);
+    // A click on the backdrop closes it.
+    dlg.addEventListener("click", e => { if (e.target === dlg) dlg.close(); }, on);
+  }
+
   const first = M.slices.findIndex(s => s.name === opts.select);
   select("slice:" + Math.max(0, first), false);
   // Bring a chosen slice into view by scrolling the board only, never the page.
@@ -535,5 +649,7 @@ export function mountBoard(root, M, opts = {}) {
   return { select: (name, scroll = true, how) => { const i = M.slices.findIndex(s => s.name === name); if (i >= 0) select("slice:" + i, scroll, how); },
     // A sticky or heading by its id ("slice:3", "3:evt:0"), selected for a page: no onSelect.
     selectId: (nid, scroll = true, how) => select(nid, scroll, how), selectedId: () => selectedId, erId: () => selectedId && erId(selectedId), focus: () => selectedId && focusItem(selectedId),
-    destroy: () => ac.abort(), width: W, zoom: () => zoom, selected: () => M.slices[selected]?.name ?? null };
+    destroy: () => { ac.abort(); if (dlg?.open) dlg.close(); }, width: W, zoom: () => zoom, selected: () => M.slices[selected]?.name ?? null,
+    // The wireframe of the selection, full size: false when it has none.
+    viewWireframe: () => !!selectedId && viewWireframe(wireframeFor(selectedId)), wireframes: pictures.length };
 }

@@ -100,18 +100,18 @@ The contract between parsing and drawing. Names are as written in the document; 
 {
   apiVersion: string | null,  compliant: boolean,  metadata: { name?, description?, … },
   types, actors, aggs, views, automations:  [{ name, body }]   // body as written: props, or a list in a sketch
-  screens:  [{ name, actor, description, wireframe }]
+  screens:  [{ name, actor, description, wireframe, file }]   // file: the part it is written in, or null for the root file
   systems:  [{ name, description }]
   slices: [
     // change slice
-    { kind: "change", name, status, existing, meta, description, specs,
-      agg, trigger: { kind: "screen" | "automation" | "system", name } | null,
+    { kind: "change", name, status, existing, meta, description, specs, file,
+      agg, trigger: { kind: "screen" | "automation" | "system", name, wireframe? } | null,   // wireframe: a screen's, in this slice
       command: { name, props, inferred },            // inferred: named after the slice
       events: [{ name, props }],
       views:  [{ name, touched: [prop] }] },
     // view slice
-    { kind: "view", name, status, existing, meta, description, specs,
-      view, readBy: [{ kind: "screen" | "automation", name }] }
+    { kind: "view", name, status, existing, meta, description, specs, file,
+      view, readBy: [{ kind: "screen" | "automation", name, wireframe? }] }
   ]
 }
 spec:      { name, given: [instance], when: instance | null, then: [instance] }
@@ -183,9 +183,11 @@ A framework-free web component. One script, with the YAML parser bundled in, is 
   - In a change slice: trigger (screen, external system or automation) → command → event(s) → read model(s).
   - In a view slice: read model → the screens and automations that read it. Readers sit to the right of the read model, because information flows left to right: the read model must exist before a screen can show it.
 - **Interaction:** click a sticky or a slice heading to see its props and its Given/When/Then specs.
+- **Wireframes** (spec §10.2, §12.5, §12.6, C.4): a screen sticky shows the wireframe it has in its slice (the slice's own, else the screen's) as a thumbnail, and its lane grows to fit. Selecting it shows the picture large; a click on that, or `v`, opens it full size, and the arrow keys step through every wireframe on the board. The toolbar's Wireframes button hides the thumbnails. A wireframe that isn't an image, such as a Figma link, is a link in the details. A relative path is read from beside the file it is written in: next to `src`, next to the page for inline TEML, or wherever the page says with `el.assetBase = url` or `el.assets = key => url`. The viewer reads them from the URL or GitHub commit it opened the model from, from image files opened with the model, and from its built-in examples. The SVG and PNG exports leave the pictures out.
 
 ## Known limitations
 
 - **Compliant documents only, mostly.** The board is designed for compliant documents. Sketches may render incompletely.
+- **Wireframes in share links.** A share link carries the model only, so relative wireframes show as their paths. A model with parts in subfolders, shared as one merged document, keeps each wireframe's path as written in its part.
 - **Approximate checks.** Spec instance values are checked only for names and top-level props, not types.
 - **Loads fonts from the web.** The page uses Google Fonts, with system fonts as a fallback.

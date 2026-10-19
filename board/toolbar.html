@@ -31,6 +31,9 @@
     <button type="button" class="zoom-in" aria-label="Zoom in">+</button>
     <button type="button" class="zoom-fit">Fit</button>
   </div>
+  <div class="zoom wf-group" hidden>
+    <button type="button" class="wf-toggle" aria-pressed="true" title="Show each screen's wireframe on the board">Wireframes</button>
+  </div>
   <div class="zoom">
     <button type="button" class="er-toggle" title="ER diagram of the selection (e)">ER diagram</button>
   </div>
@@ -48,6 +51,17 @@
 <button type="button" class="details-rail" hidden><svg width="12" height="12" viewBox="0 0 16 16" aria-hidden="true"><path fill="currentColor" d="M2.5 10.5l5.5-6 5.5 6-1.2 1.1L8 6.9l-4.3 4.7z"/></svg>Show details</button>
 <section class="keys-help" id="keys-help" aria-label="Keyboard keys" hidden><h2>Keys on the board</h2><button type="button" class="keys-close" aria-label="Close">×</button><dl></dl></section>
 <section class="detail" aria-live="polite"></section>
+<dialog class="wfv" aria-labelledby="wfv-title">
+  <header class="er-bar">
+    <h2 class="er-title wfv-title" id="wfv-title"></h2>
+    <span class="wfv-n"></span>
+    <button type="button" class="wfv-prev" title="Previous wireframe (←)">← Previous</button>
+    <button type="button" class="wfv-next" title="Next wireframe (→)">Next →</button>
+    <button type="button" class="er-close wfv-close" aria-label="Close" title="Close (Esc)">×</button>
+  </header>
+  <div class="wfv-img"></div>
+  <p class="wfv-path"></p>
+</dialog>
 <dialog class="er" aria-labelledby="er-title">
   <header class="er-bar">
     <button type="button" class="er-back" aria-label="Back to the previous entity" title="Back (Backspace)">←</button>

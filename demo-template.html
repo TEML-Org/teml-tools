@@ -53,6 +53,7 @@ DEMOS.forEach((d, i) => {
     <div class="src-block"><h3>The TEML behind this board <span>${esc(d.file)}</span></h3><pre></pre></div>`;
   panel.querySelector("pre").textContent = d.source;
   panels.append(panel);
+  panel.querySelector("teml-board").assets = key => d.assets[key] ?? null;
   panel.querySelector("teml-board").source = d.source;
 });
 function show(key) {
