@@ -11,6 +11,10 @@ ARG GITHUB_SHA
 RUN npm test && npm run site
 
 FROM nginx:alpine
+# Node runs the GitHub sign-in service (auth/github-auth.mjs) in the pod's second container,
+# which uses this same image with its own command.
+RUN apk add --no-cache nodejs
 COPY --from=build /app/out/site /usr/share/nginx/html
 COPY deploy/nginx.conf /etc/nginx/conf.d/default.conf
+COPY auth/github-auth.mjs /srv/auth/github-auth.mjs
 EXPOSE 8080

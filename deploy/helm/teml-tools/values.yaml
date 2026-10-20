@@ -24,7 +24,20 @@ resources:
     cpu: 100m
     memory: 64Mi
 
-# A public site with no sign-in: reachable from anywhere.
+# Sign-in with the TEML GitHub App for the viewer. The client id and secret are in this Secret,
+# made by hand (deploy/DEPLOYMENT.md).
+githubApp:
+  slug: teml
+  secret: teml-tools-github-app
+  resources:
+    requests:
+      cpu: 5m
+      memory: 24Mi
+    limits:
+      cpu: 100m
+      memory: 96Mi
+
+# A public site, open to everyone: reachable from anywhere.
 ingress:
   enabled: true
   className: nginx

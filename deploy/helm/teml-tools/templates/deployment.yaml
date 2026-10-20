@@ -42,6 +42,31 @@ spec:
             periodSeconds: 20
           resources:
             {{- toYaml .Values.resources | nindent 12 }}
+        # Sign-in with the TEML GitHub App (auth/github-auth.mjs), on 127.0.0.1:8081 behind nginx.
+        # The secret is made by hand (deploy/DEPLOYMENT.md); until it exists the service answers 404.
+        - name: github-auth
+          image: "{{ .Values.imageRegistry }}/{{ .Values.image.repository }}:{{ .Values.image.tag }}"
+          imagePullPolicy: {{ .Values.image.pullPolicy }}
+          command: ["node", "/srv/auth/github-auth.mjs"]
+          env:
+            - name: PUBLIC_ORIGIN
+              value: "https://{{ .Values.ingress.host }}"
+            - name: GITHUB_APP_SLUG
+              value: {{ .Values.githubApp.slug | quote }}
+            - name: GITHUB_APP_CLIENT_ID
+              valueFrom:
+                secretKeyRef:
+                  name: {{ .Values.githubApp.secret }}
+                  key: client-id
+                  optional: true
+            - name: GITHUB_APP_CLIENT_SECRET
+              valueFrom:
+                secretKeyRef:
+                  name: {{ .Values.githubApp.secret }}
+                  key: client-secret
+                  optional: true
+          resources:
+            {{- toYaml .Values.githubApp.resources | nindent 12 }}
 ---
 apiVersion: v1
 kind: Service

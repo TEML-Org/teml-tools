@@ -81,3 +81,17 @@ jobs:
           curl -sf http://localhost:8080/teml.mjs -o teml.mjs
           node teml.mjs check spec/Examples/hotel.teml.yaml
           echo "site serves the viewer, teml-board.js and a working teml.mjs"
+      - name: Sign-in service behind nginx, as in the pod
+        run: |
+          # Before it runs, or without the app's secret, the viewer gets no config and keeps to tokens.
+          test "$(curl -s -o /dev/null -w '%{http_code}' http://localhost:8080/auth/github/config)" = 502
+          docker run -d --name auth --network container:site teml-tools:check node /srv/auth/github-auth.mjs
+          for i in $(seq 1 20); do curl -s http://localhost:8080/auth/github/config | grep -q not-configured && break; sleep 1; done
+          test "$(curl -s -o /dev/null -w '%{http_code}' http://localhost:8080/auth/github/config)" = 404
+          docker rm -f auth
+          docker run -d --name auth --network container:site -e GITHUB_APP_CLIENT_ID=Iv1.check \
+            -e GITHUB_APP_CLIENT_SECRET=check -e GITHUB_APP_SLUG=teml teml-tools:check node /srv/auth/github-auth.mjs
+          for i in $(seq 1 20); do curl -sf http://localhost:8080/auth/github/config >/dev/null && break; sleep 1; done
+          curl -sf http://localhost:8080/auth/github/config | grep -q '"appSlug":"teml"'
+          test "$(curl -s -o /dev/null -w '%{http_code}' -X POST -H 'Origin: https://evil.example' http://localhost:8080/auth/github/refresh)" = 403
+          echo "nginx proxies /auth/github/ to the sign-in service"
