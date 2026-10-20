@@ -37,10 +37,11 @@ async function serve(options) {
 const setCookies = res => res.headers.getSetCookie();
 const cookieValue = (res, name) => setCookies(res).find(c => c.startsWith(`${name}=`))?.split(";")[0].split("=")[1];
 
-test("answers 404 until the app is set up, so the viewer keeps to pasted tokens", async t => {
+test("answers 404 until the app is set up, so the viewer keeps to pasted tokens, but is healthy", async t => {
   const { call, close } = await serve({ ...APP, clientSecret: undefined });
   t.after(close);
   assert.equal((await call("/auth/github/config")).status, 404);
+  assert.equal((await call("/auth/github/health")).status, 200);
 });
 
 test("gives the viewer the app's public client id and slug, never the secret", async t => {
