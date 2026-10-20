@@ -2,6 +2,7 @@
 // token only through a server that holds the app's client secret, so this small service does that
 // and nothing else. nginx sends /auth/github/ here.
 //
+//   GET  /auth/github/health    200 once this service runs, set up or not (the pod's startup check)
 //   GET  /auth/github/config    the app's public client id and slug, or 404 when it isn't set up
 //   GET  /auth/github/callback  GitHub returns here after sign-in or installing the app: checks the
 //                               state, swaps the code for tokens, keeps the refresh token in an
@@ -81,6 +82,7 @@ export function createAuthHandler({ clientId, clientSecret, appSlug, origin, fet
     const url = new URL(req.url, "http://x");
     const route = `${req.method} ${url.pathname}`;
     if (!url.pathname.startsWith(`${PREFIX}/`)) return send(res, 404, { error: "not-found" });
+    if (route === `GET ${PREFIX}/health`) return send(res, 200, { ok: true });
     if (!ready) return send(res, 404, { error: "not-configured" });
 
     if (route === `GET ${PREFIX}/config`) return send(res, 200, { clientId, appSlug });

@@ -48,6 +48,15 @@ spec:
           image: "{{ .Values.imageRegistry }}/{{ .Values.image.repository }}:{{ .Values.image.tag }}"
           imagePullPolicy: {{ .Values.image.pullPolicy }}
           command: ["node", "/srv/auth/github-auth.mjs"]
+          # The pod takes traffic only once this service answers through nginx, so the viewer never
+          # meets a 502 here after a restart. A startup check only: later trouble with sign-in
+          # leaves the rest of the site serving.
+          startupProbe:
+            httpGet:
+              path: /auth/github/health
+              port: 8080   # nginx's port: the name "http" belongs to the nginx container
+            periodSeconds: 2
+            failureThreshold: 30
           env:
             - name: PUBLIC_ORIGIN
               value: "https://{{ .Values.ingress.host }}"
