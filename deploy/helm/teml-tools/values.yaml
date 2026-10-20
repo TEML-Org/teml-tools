@@ -27,7 +27,7 @@ resources:
 # Sign-in with the TEML GitHub App for the viewer. The client id and secret are in this Secret,
 # made by hand (deploy/DEPLOYMENT.md).
 githubApp:
-  slug: teml
+  slug: teml-org
   secret: teml-tools-github-app
   resources:
     requests:
