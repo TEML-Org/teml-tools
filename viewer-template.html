@@ -27,7 +27,7 @@ __CSS__
   #compare select { font: inherit; color: var(--ink); background: var(--page); border: 1px solid var(--line); border-radius: 4px; padding: 1px 4px; margin: 0 2px; }
   #compare .link { font: inherit; color: var(--ink); background: none; border: 0; padding: 0; text-decoration: underline; text-underline-offset: 2px; cursor: pointer; }
   #tag-form, .gh-form { display: flex; flex-wrap: wrap; align-items: center; gap: 6px 8px; flex-basis: 100%; margin: -4px 0 0; padding: 6px 10px; font-size: 13px; border-left: 3px solid var(--changed); background: var(--label-bg); border-radius: 4px; }
-  #tag-form .link, .gh-form .link { font: inherit; color: var(--ink); background: none; border: 0; padding: 0; text-decoration: underline; text-underline-offset: 2px; cursor: pointer; }
+  #tag-form .link, .gh-form .link, #status .link { font: inherit; color: var(--ink); background: none; border: 0; padding: 0; text-decoration: underline; text-underline-offset: 2px; cursor: pointer; }
   #tag-form[hidden], .gh-form[hidden], .gh-form [hidden] { display: none; }
   #tag-form input, .gh-form input:not([type="checkbox"]) { font: inherit; color: var(--ink); background: var(--page); border: 1px solid var(--line); border-radius: 4px; padding: 2px 6px; width: 16em; }
   #tag-form button[type="submit"], .gh-form button[type="submit"] { font: 500 13px var(--sans); color: var(--page); background: var(--ink); border: 0; border-radius: 4px; padding: 3px 10px; cursor: pointer; }
@@ -35,6 +35,9 @@ __CSS__
   .gh-form #gh-url { width: min(38em, 100%); }
   .gh-form label:has(input[type="checkbox"]) { display: inline-flex; align-items: center; gap: 4px; }
   .gh-form small { flex-basis: 100%; color: var(--muted); }
+  .gh-form .gh-signin { font: 500 13px var(--sans); color: var(--ink); background: var(--page); border: 1px solid var(--line); border-radius: 4px; padding: 2px 10px; cursor: pointer; }
+  .gh-app { display: inline-flex; flex-wrap: wrap; align-items: center; gap: 6px 8px; }
+  .gh-app:empty, .gh-app:not(:has(> :not([hidden]))) { display: none; }
   .gh-form a, #status a { color: var(--ink); text-underline-offset: 2px; }
   #tag-form input:focus-visible, #tag-form button:focus-visible, #compare .link:focus-visible, .gh-form input:focus-visible, .gh-form button:focus-visible { outline: 2px solid var(--focus); outline-offset: 1px; }
 
@@ -150,13 +153,16 @@ __HIGHLIGHT__
     <form id="tag-form" hidden><label for="tag-epic">Epic for <span id="tag-what"></span></label> <input id="tag-epic" list="tag-epics" autocomplete="off" required placeholder="Epic name, such as Dealer offers"><datalist id="tag-epics"></datalist> <button type="submit" id="tag-go">Tag</button> <button type="button" class="link" id="tag-cancel">Cancel</button></form>
     <form id="gh-form" class="gh-form" hidden>
       <label for="gh-url">GitHub file</label> <input id="gh-url" type="url" required placeholder="https://github.com/owner/repo/blob/main/model.teml.yaml">
+      <span class="gh-app"><button type="button" class="gh-signin" hidden>Sign in with GitHub</button> <button type="button" class="link gh-use-token" hidden>Use a token instead</button><span class="gh-who" hidden>Signed in to GitHub as <b class="gh-login"></b></span> <button type="button" class="link gh-signout" hidden>Sign out</button></span>
       <span class="gh-token"><label for="gh-token">Token</label> <input id="gh-token" type="password" autocomplete="off" placeholder="github_pat_…"> <label><input type="checkbox" class="gh-remember"> Remember in this browser</label></span>
       <button type="submit">Open</button> <button type="button" class="link gh-forget" hidden>Forget token</button> <button type="button" class="link" id="gh-cancel">Cancel</button>
-      <small class="gh-help">Paste the file's link from GitHub. A private repository needs a <a href="https://github.com/settings/personal-access-tokens/new" target="_blank" rel="noopener">fine-grained token</a> with read and write access to its Contents. The token stays in this browser and is sent only to GitHub (api.github.com), as is the model.</small>
+      <small class="gh-help gh-help-app" hidden>Paste the file's link from GitHub. In a private repository, TEML can reach only the repositories you choose for it on GitHub. The model goes only to GitHub (api.github.com).</small>
+      <small class="gh-help gh-help-token">Paste the file's link from GitHub. A private repository needs a <a href="https://github.com/settings/personal-access-tokens/new" target="_blank" rel="noopener">fine-grained token</a> with read and write access to its Contents. The token stays in this browser and is sent only to GitHub (api.github.com), as is the model.</small>
     </form>
     <form id="commit-form" class="gh-form" hidden>
       <span>Commit <b id="commit-file"></b> to</span> <label class="sr-only" for="commit-branch">Branch</label><input id="commit-branch" required autocomplete="off" spellcheck="false" placeholder="branch">
       <label class="sr-only" for="commit-msg">Commit message</label><input id="commit-msg" required autocomplete="off" placeholder="Commit message">
+      <span class="gh-app"><button type="button" class="gh-signin" hidden>Sign in with GitHub</button> <button type="button" class="link gh-use-token" hidden>Use a token instead</button><span class="gh-who" hidden>Signed in to GitHub as <b class="gh-login"></b></span> <button type="button" class="link gh-signout" hidden>Sign out</button></span>
       <span class="gh-token"><label for="commit-token">Token</label> <input id="commit-token" type="password" autocomplete="off" placeholder="github_pat_…"> <label><input type="checkbox" class="gh-remember"> Remember in this browser</label></span>
       <button type="submit">Commit</button> <button type="button" class="link" id="commit-file-instead">Save to a file instead</button> <button type="button" class="link" id="commit-cancel">Cancel</button>
       <small>A branch that doesn't exist yet is made from the one the file was opened from, and you can open a pull request for it on GitHub.</small>
@@ -559,8 +565,9 @@ async function save() {
 }
 $("save").addEventListener("click", save);
 
-// ---- GitHub: open a file from a repository and commit it back, with a fine-grained token pasted in.
-// The token stays in this browser and goes only to api.github.com, as does the model. ----
+// ---- GitHub: open a file from a repository and commit it back, signed in with the TEML GitHub App
+// where the site offers it (tools.teml.org, auth/github-auth.mjs), or with a fine-grained token pasted
+// in. Tokens stay in this browser and go only to api.github.com, as does the model. ----
 // gh: where the editor's file came from: { owner, repo, ref, path, sha, branch }, branch being where commits go.
 let gh = null, memToken = null;
 const TOKEN = "teml-viewer-github-token";
@@ -570,11 +577,92 @@ function keepToken(t, remember) {
   try { sessionStorage.setItem(TOKEN, t); if (remember) localStorage.setItem(TOKEN, t); } catch { /* kept for this page only */ }
 }
 function forgetToken() { memToken = null; try { sessionStorage.removeItem(TOKEN); localStorage.removeItem(TOKEN); } catch { /* nothing kept */ } tokenFields(); }
-// The token fields show only while there is no token; Forget token, only while there is one.
+// What the forms offer: Sign in with GitHub where the site has the app, else (or on request) the
+// token fields, which show only while there is no token; Forget token, only while there is one.
 function tokenFields() {
-  const have = !!ghToken();
-  document.querySelectorAll(".gh-token").forEach(el => { el.hidden = have; });
-  document.querySelectorAll(".gh-forget").forEach(el => { el.hidden = !have; });
+  const have = !!ghToken(), signedIn = !!ghLogin, offer = !!ghApp && !signedIn;
+  const show = (sel, on) => document.querySelectorAll(sel).forEach(el => { el.hidden = !on; });
+  show(".gh-token", !have && !signedIn && (!ghApp || useToken));
+  show(".gh-forget", have && !signedIn);
+  show(".gh-signin", offer);
+  show(".gh-use-token", offer && !have && !useToken);
+  show(".gh-who, .gh-signout", signedIn);
+  document.querySelectorAll(".gh-login").forEach(el => { el.textContent = ghLogin ? `@${ghLogin}` : ""; });
+  show(".gh-help-app", !!ghApp && !useToken);
+  show(".gh-help-token", !ghApp || useToken);
+}
+
+// Sign-in with the app. The access token (8 hours) is kept in memory only; the service keeps the
+// refresh token in a cookie page scripts can't read, and a hint here says one may be there.
+let ghApp = null, appToken = null, ghLogin = null, useToken = false, refreshing = null;
+// Whether this site offers sign-in: asked once, before the first call to GitHub needs to know.
+const appLoaded = fetch("/auth/github/config", { cache: "no-store" })
+  .then(res => (res.ok ? res.json() : null)).catch(() => null).then(app => { ghApp = app; });
+const APP_HINT = "teml-viewer-github-app", AFTER = "teml-viewer-github-after";
+const hinted = () => { try { return localStorage.getItem(APP_HINT) === "1"; } catch { return false; } };
+const hint = on => { try { on ? localStorage.setItem(APP_HINT, "1") : localStorage.removeItem(APP_HINT); } catch { /* asks again */ } };
+// One refresh at a time: GitHub turns the refresh token over on each, so a second at once would fail.
+function appAccess() {
+  if (appToken && appToken.until > Date.now() + 60_000) return Promise.resolve(appToken.value);
+  return (refreshing ??= refresh().finally(() => { refreshing = null; }));
+}
+async function refresh() {
+  await appLoaded;
+  if (!ghApp || !hinted()) return null;
+  try {
+    const res = await fetch("/auth/github/refresh", { method: "POST", cache: "no-store" });
+    if (res.ok) {
+      const t = await res.json();
+      appToken = { value: t.accessToken, until: Date.now() + t.expiresIn * 1000 };
+      return appToken.value;
+    }
+    if (res.status === 401) { hint(false); appToken = null; ghLogin = null; tokenFields(); }
+  } catch { /* the service couldn't be reached: carry on without it */ }
+  return null;
+}
+// The app's token while signed in, else a pasted one.
+const bearer = async () => (await appAccess()) ?? ghToken();
+// Leaves for GitHub to sign in, or to choose repositories for the app, and comes back to
+// /auth/github/callback. The state proves the return is ours; the draft keeps the work meanwhile.
+function toGitHub(url, link) {
+  const state = Array.from(crypto.getRandomValues(new Uint8Array(16)), b => b.toString(16).padStart(2, "0")).join("");
+  document.cookie = `teml_gh_state=${state}; Path=/auth/github; Max-Age=600; SameSite=Lax; Secure`;
+  try { link ? sessionStorage.setItem(AFTER, link) : sessionStorage.removeItem(AFTER); } catch { /* opened by hand after */ }
+  saveDraft();
+  location.assign(`${url}${url.includes("?") ? "&" : "?"}state=${state}`);
+}
+const signIn = link => toGitHub(`https://github.com/login/oauth/authorize?client_id=${encodeURIComponent(ghApp.clientId)}&redirect_uri=${encodeURIComponent(`${location.origin}/auth/github/callback`)}`, link);
+const chooseRepos = link => toGitHub(`https://github.com/apps/${encodeURIComponent(ghApp.appSlug)}/installations/new`, link);
+async function whoAmI() {
+  if (!(await appAccess())) return;
+  try { ghLogin = (await ghApi("/user")).login; } catch { ghLogin = null; }
+  tokenFields();
+}
+async function signOut() {
+  const accessToken = appToken?.value;
+  appToken = null; ghLogin = null; hint(false); tokenFields();
+  try { await fetch("/auth/github/signout", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ accessToken }) }); } catch { /* the cookie lapses on its own */ }
+  say("Signed out of GitHub in this browser.");
+}
+// The status line with a button after the text.
+function sayAction(text, label, act) {
+  const b = Object.assign(document.createElement("button"), { type: "button", className: "link", textContent: label });
+  b.addEventListener("click", act);
+  status.replaceChildren(text, b);
+}
+// Coming back from GitHub (?github=…), and the app's settings, once the page has loaded.
+async function startGitHub() {
+  await appLoaded;
+  const params = new URLSearchParams(location.search), outcome = params.get("github");
+  if (outcome) { params.delete("github"); history.replaceState(null, "", `${location.pathname}${params.size ? `?${params}` : ""}${location.hash}`); }
+  if (outcome === "signed-in") hint(true);
+  if (ghApp && hinted()) await whoAmI();
+  tokenFields();
+  if (!outcome) return;
+  let after = null;
+  try { after = sessionStorage.getItem(AFTER); sessionStorage.removeItem(AFTER); } catch { /* none */ }
+  if (outcome === "signed-in" && ghLogin) return after ? openGitHub(after) : say(`Signed in to GitHub as @${ghLogin}.`);
+  say(outcome === "cancelled" ? "GitHub sign-in was cancelled." : "GitHub sign-in didn't finish. Please try again.");
 }
 // Takes a token typed into a form, if there is one.
 function tokenFrom(form) {
@@ -586,7 +674,7 @@ const pathOf = p => p.split("/").map(encodeURIComponent).join("/");
 const bytesToB64 = bytes => { let s = ""; for (let i = 0; i < bytes.length; i += 0x8000) s += String.fromCharCode(...bytes.subarray(i, i + 0x8000)); return btoa(s); };
 async function ghApi(path, opts = {}) {
   const headers = { Accept: "application/vnd.github+json" };
-  const token = ghToken();
+  const token = await bearer(), viaApp = !!token && token === appToken?.value;
   if (token) headers.Authorization = `Bearer ${token}`;
   if (opts.body) headers["Content-Type"] = "application/json";
   let res;
@@ -594,10 +682,11 @@ async function ghApi(path, opts = {}) {
   catch { throw new Error("GitHub couldn't be reached"); }
   const body = await res.json().catch(() => null);
   if (res.ok) return body;
-  if (res.status === 401) forgetToken();
+  if (res.status === 401 && viaApp) appToken = null;
+  else if (res.status === 401) forgetToken();
   const why = {
-    401: "GitHub didn't accept the token, so it was forgotten. It may have expired; paste a new one",
-    404: "GitHub found nothing there, or the token can't read that repository",
+    401: viaApp ? "GitHub didn't accept your sign-in. Sign in again" : "GitHub didn't accept the token, so it was forgotten. It may have expired; paste a new one",
+    404: viaApp ? "GitHub found nothing there, or TEML can't read that repository" : "GitHub found nothing there, or the token can't read that repository",
     409: "the file changed on GitHub",
   }[res.status] ?? `GitHub said: ${body?.message ?? `${res.status} ${res.statusText}`}`;
   throw Object.assign(new Error(why), { status: res.status, body });
@@ -614,7 +703,7 @@ const IMAGE_TYPES = { png: "image/png", jpg: "image/jpeg", jpeg: "image/jpeg", g
 const imageType = name => IMAGE_TYPES[name.split(".").pop().toLowerCase()];
 const ghAssets = ({ owner, repo, ref, path }) => async key => {
   const at = decodeURIComponent(new URL(key, new URL(path, "https://x/")).pathname.slice(1));
-  const headers = { Accept: "application/vnd.github.raw" }, token = ghToken();
+  const headers = { Accept: "application/vnd.github.raw" }, token = await bearer();
   if (token) headers.Authorization = `Bearer ${token}`;
   const res = await fetch(`https://api.github.com/repos/${owner}/${repo}/contents/${pathOf(at)}?ref=${encodeURIComponent(ref)}`, { headers });
   return res.ok && imageType(at) ? URL.createObjectURL(new Blob([await res.arrayBuffer()], { type: imageType(at) })) : null;
@@ -644,8 +733,15 @@ async function openGitHub(link) {
   }
   if (!found) {
     tokenFields();
-    const hint = !ghToken() && error?.status === 404 ? " A private repository needs a token." : "";
-    return say(`Couldn't open ${rest.at(-1)} from ${owner}/${repo}: ${error.message}.${hint}`);
+    const why = `Couldn't open ${rest.at(-1)} from ${owner}/${repo}: ${error.message}.`;
+    if (error?.status === 404 && ghApp && !ghToken()) {
+      // The app reaches only the repositories chosen for it, so offer to choose this one.
+      const file = `Couldn't open ${rest.at(-1)} from ${owner}/${repo}.`;
+      return ghLogin
+        ? sayAction(`${file} If the repository is private, TEML can read it once you choose it on GitHub. `, `Choose ${owner}/${repo} for TEML`, () => chooseRepos(link))
+        : sayAction(`${file} If the repository is private, sign in first. `, "Sign in with GitHub", () => signIn(link));
+    }
+    return say(`${why}${!ghToken() && error?.status === 404 ? " A private repository needs a token." : ""}`);
   }
   const { ref, path, text, sha } = found, name = path.split("/").pop();
   load(text, null, null, {}, false, ghAssets({ owner, repo, ref, path }));
@@ -679,6 +775,9 @@ $("open-gh").addEventListener("click", () => {
 });
 $("gh-cancel").addEventListener("click", closeGhForms);
 document.querySelectorAll(".gh-forget").forEach(b => b.addEventListener("click", () => { forgetToken(); say("The GitHub token is forgotten in this browser."); }));
+document.querySelectorAll(".gh-signin").forEach(b => b.addEventListener("click", () => signIn(b.closest("form").id === "gh-form" ? $("gh-url").value.trim() : "")));
+document.querySelectorAll(".gh-use-token").forEach(b => b.addEventListener("click", () => { useToken = true; tokenFields(); b.closest("form").querySelector('input[type="password"]').focus(); }));
+document.querySelectorAll(".gh-signout").forEach(b => b.addEventListener("click", signOut));
 $("gh-form").addEventListener("submit", e => { e.preventDefault(); tokenFrom($("gh-form")); openGitHub($("gh-url").value); });
 
 function openCommit() {
@@ -686,14 +785,14 @@ function openCommit() {
   $("commit-file").textContent = `${gh.path} in ${gh.owner}/${gh.repo}`;
   $("commit-branch").value = gh.branch;
   if (!$("commit-msg").value) $("commit-msg").value = `Update ${gh.path.split("/").pop()}`;
-  (ghToken() ? $("commit-msg") : $("commit-token")).focus();
+  ($("commit-token").closest(".gh-token").hidden ? $("commit-msg") : $("commit-token")).focus();
   $("commit-msg").select();
 }
 $("commit-cancel").addEventListener("click", closeGhForms);
 $("commit-file-instead").addEventListener("click", () => { closeGhForms(); gh = null; handle = null; save(); });
 $("commit-form").addEventListener("submit", async e => {
   e.preventDefault();
-  if (!tokenFrom($("commit-form"))) return say("Paste a token to commit to GitHub.");
+  if (!tokenFrom($("commit-form")) && !(await appAccess())) return say(ghApp ? "Sign in with GitHub to commit." : "Paste a token to commit to GitHub.");
   const branch = $("commit-branch").value.trim(), message = $("commit-msg").value.trim();
   const { owner, repo, path } = gh, repoPath = `/repos/${owner}/${repo}`;
   $("commit-form").querySelector('button[type="submit"]').disabled = true;
@@ -850,5 +949,5 @@ async function fromLocation() {
   say(msg);
 }
 addEventListener("hashchange", () => { if (/^#m=/.test(location.hash) && keepEdits()) fromLocation(); });
-fromLocation();
+fromLocation().catch(() => {}).then(startGitHub);
 </script>

@@ -3,12 +3,15 @@
 The same pipeline as the Ezley UIs: **Docker image (static site → nginx) → GHCR → Helm → AKS**.
 Every push to `main`, or a manual run of **Build and Deploy**, builds
 `ghcr.io/mtalcott-perp-comp/teml-tools:sha-<sha>` and runs `helm upgrade --install` into the
-**`teml-tools`** namespace. There is one environment; the site is public and has no sign-in.
+**`teml-tools`** namespace. There is one environment; the site is public. Signing in is only for
+reaching private GitHub repositories, through the TEML GitHub App (step 6 below).
 
 The image runs the tests, then `npm run site`, which writes:
 
 - `/`: the viewer
 - `/teml-board.js`: `<teml-board>` for other pages to embed (CORS open, cached 5 minutes)
+- `/auth/github/`: sign-in with the TEML GitHub App, served by `auth/github-auth.mjs` in the pod's
+  second container (`github-auth`, the same image run with `node`), which nginx proxies to
 
 ## One-time setup
 
@@ -31,10 +34,32 @@ Done on 2026-10-05 for the `ezley-test-aks` cluster; repeat these for another cl
    stays on GitHub Pages; only the `tools` name points at the cluster.
 5. **TLS:** cert-manager's `letsencrypt-prod` ClusterIssuer issues `tools-teml-org-tls` once DNS
    resolves. It is already in the cluster.
+6. **The TEML GitHub App**, for signing in to private repositories. Until its secret exists, the
+   `github-auth` container answers 404 and the viewer offers pasted tokens only.
+   1. Register it under TEML-Org: *Settings → Developer settings → GitHub Apps → New GitHub App*.
+      - **Name:** TEML. Its slug (the name in `github.com/apps/<slug>`) must match
+        `githubApp.slug` in `values.yaml`.
+      - **Homepage URL:** `https://tools.teml.org`
+      - **Callback URL:** `https://tools.teml.org/auth/github/callback`
+      - **Expire user authorization tokens:** on. **Request user authorization (OAuth) during
+        installation:** on, so choosing repositories signs you in too.
+      - **Webhook:** off.
+      - **Repository permissions:** Contents *Read and write* (Metadata *Read* comes with it). No
+        account or organization permissions.
+      - **Where can this GitHub App be installed?** Any account.
+   2. Generate a client secret, then store it with the client id (not the App ID):
+      ```sh
+      kubectl -n teml-tools create secret generic teml-tools-github-app \
+        --from-literal=client-id=<Client ID> --from-literal=client-secret=<client secret>
+      kubectl -n teml-tools rollout restart deployment/teml-tools
+      ```
+      To rotate the secret, generate a new one, replace the Secret's `client-secret`, restart, then
+      delete the old one on GitHub.
 
 ## Check it
 
 ```sh
 kubectl -n teml-tools get pods,ingress,certificate
 curl -sI https://tools.teml.org/ | head -1
+curl -s https://tools.teml.org/auth/github/config   # {"clientId":…,"appSlug":"teml"} once step 6 is done
 ```
