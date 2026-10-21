@@ -925,6 +925,11 @@ async function fromLocation() {
       if (!res.ok) throw new Error(`${res.status} ${res.statusText}`.trim());
       const name = url.split("/").pop() || url;
       load(await res.text(), name, null, {}, false, new URL(url, location.href).href);
+      // An example opened from teml.org (its homepage or guide) points newcomers on to the guide.
+      if (!board.include.length && new URL(url, location.href).origin === "https://teml.org") {
+        return sayLinks(`Opened ${name} from teml.org. Click a slice to see its details.${draftNote()} Want to do this with your own project? `,
+          [["Getting started", "https://teml.org/docs/example/getting-started/"]]);
+      }
       // Parts are fetched from beside the root (spec §3.2).
       if (!board.include.length) return say(status.textContent + draftNote());
       const parts = {}, at = new URL(url, location.href);
