@@ -110,3 +110,18 @@ test("every spec example still checks after a slice is added", () => {
     assert.ok(!after.problems.some(p => p.code === "YAML"), f);
   }
 });
+
+test("a slice can go before or after a named slice, and a comment over a slice stays with it", () => {
+  const text = "slices:\n  - A:\n      events: [X]\n\n  # about B\n  - B:\n      events: [Y]\n";
+  const plan = planSlice("Place order"), item = "  - PlaceOrder:\n      events: [OrderPlaced]\n";
+  assert.equal(addSlice(text, plan, "", { after: "A" }).text,
+    "slices:\n  - A:\n      events: [X]\n\n" + item + "\n  # about B\n  - B:\n      events: [Y]\n");
+  assert.equal(addSlice(text, plan, "", { before: "B" }).text,
+    "slices:\n  - A:\n      events: [X]\n\n" + item + "\n  # about B\n  - B:\n      events: [Y]\n");
+  assert.equal(addSlice(text, plan, "", { before: "A" }).text, "slices:\n" + item + "\n  - A:\n      events: [X]\n\n  # about B\n  - B:\n      events: [Y]\n");
+  assert.equal(addSlice(text, plan, "", { after: "B" }).text, text + "\n" + item);
+  const r = addSlice(text, plan, "Place order", { before: "B" });
+  assert.equal(r.text.slice(r.from, r.to), '  # Started from "Place order"\n  - PlaceOrder:\n      events: [OrderPlaced]');
+  assert.deepEqual(parse(r.text).model.slices.map(s => s.name), ["A", "PlaceOrder", "B"]);
+  assert.match(addSlice(text, plan, "", { after: "Z" }).error, /Z isn't written in this file's slices/);
+});
