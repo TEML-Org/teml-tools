@@ -9,7 +9,7 @@ __CSS__
   /* Viewer: a bar across the top, then the editor (with its problems) beside the board. */
   html, body { height: 100%; margin: 0; }
   .sr-only { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }
-  .app { height: 100%; display: grid; grid-template-rows: auto minmax(0, 1fr); }
+  .app { height: 100%; display: grid; grid-template-rows: auto minmax(0, 1fr); grid-template-columns: minmax(0, 1fr); }
   .bar { display: flex; flex-wrap: wrap; align-items: center; gap: 10px 16px; padding: 10px 16px; border-bottom: 1px solid var(--line); background: var(--surface); }
   .brand { display: grid; gap: 0; margin-right: auto; min-width: 0; }
   .brand b { font: 700 20px/1.1 var(--cond); }
@@ -31,8 +31,11 @@ __CSS__
   #tag-form[hidden], .gh-form[hidden], .gh-form [hidden] { display: none; }
   #tag-form input, .gh-form input:not([type="checkbox"]) { font: inherit; color: var(--ink); background: var(--page); border: 1px solid var(--line); border-radius: 4px; padding: 2px 6px; width: 16em; }
   #tag-form button[type="submit"], .gh-form button[type="submit"] { font: 500 13px var(--sans); color: var(--page); background: var(--ink); border: 0; border-radius: 4px; padding: 3px 10px; cursor: pointer; }
-  .gh-form { margin: 0; border-left-color: var(--focus); }
+  .gh-form { margin: 0; border-left-color: var(--focus); min-width: 0; max-width: 100%; box-sizing: border-box; }
   .gh-form #gh-url, #start-words { width: min(28em, 100%); }
+  .gh-browse { display: flex; flex-wrap: wrap; align-items: center; gap: 6px 8px; flex-basis: 100%; min-width: 0; max-width: 100%; }
+  .gh-browse[hidden] { display: none; }
+  .gh-browse select { font: inherit; color: var(--ink); background: var(--page); border: 1px solid var(--line); border-radius: 4px; padding: 2px 4px; min-width: 0; max-width: min(100%, 24em); flex: 0 1 auto; text-overflow: ellipsis; }
   .gh-form label:has(input[type="checkbox"]) { display: inline-flex; align-items: center; gap: 4px; }
   .gh-form small { flex-basis: 100%; color: var(--muted); }
   .gh-form .gh-signin { font: 500 13px var(--sans); color: var(--ink); background: var(--page); border: 1px solid var(--line); border-radius: 4px; padding: 2px 10px; cursor: pointer; }
@@ -162,8 +165,13 @@ __HIGHLIGHT__
       <span class="gh-app"><button type="button" class="gh-signin" hidden>Sign in with GitHub</button> <button type="button" class="link gh-use-token" hidden>Use a token instead</button><span class="gh-who" hidden>Signed in to GitHub as <b class="gh-login"></b></span> <button type="button" class="link gh-signout" hidden>Sign out</button></span>
       <span class="gh-token"><label for="gh-token">Token</label> <input id="gh-token" type="password" autocomplete="off" placeholder="github_pat_…"> <label><input type="checkbox" class="gh-remember"> Remember in this browser</label></span>
       <button type="submit">Open</button> <button type="button" class="link gh-forget" hidden>Forget token</button> <button type="button" class="link" id="gh-cancel">Cancel</button>
-      <small class="gh-help gh-help-app" hidden>Paste the file's link from GitHub. In a private repository, TEML can reach only the repositories you choose for it on GitHub. The model goes only to GitHub (api.github.com).</small>
-      <small class="gh-help gh-help-token">Paste the file's link from GitHub. A private repository needs a <a href="https://github.com/settings/personal-access-tokens/new" target="_blank" rel="noopener">fine-grained token</a> with read and write access to its Contents. The token stays in this browser and is sent only to GitHub (api.github.com), as is the model.</small>
+      <span class="gh-browse" hidden><span>Or choose:</span>
+        <label class="sr-only" for="gh-repo">Repository</label><select id="gh-repo"><option value="">Repository…</option></select>
+        <label class="sr-only" for="gh-branch">Branch</label><select id="gh-branch" disabled><option value="">Branch…</option></select>
+        <label class="sr-only" for="gh-path">Model file</label><select id="gh-path" disabled><option value="">Model file…</option></select>
+        <button type="button" class="link gh-more-repos" hidden>Repository not listed?</button></span>
+      <small class="gh-help gh-help-app" hidden>Paste the file's link from GitHub, or sign in and choose it. In a private repository, TEML can reach only the repositories you choose for it on GitHub. The model goes only to GitHub (api.github.com).</small>
+      <small class="gh-help gh-help-token">Paste the file's link from GitHub, or paste a token and choose it. A private repository needs a <a href="https://github.com/settings/personal-access-tokens/new" target="_blank" rel="noopener">fine-grained token</a> with read and write access to its Contents. The token stays in this browser and is sent only to GitHub (api.github.com), as is the model.</small>
     </form>
     <form id="commit-form" class="gh-form" hidden>
       <span>Commit <b id="commit-file"></b> to</span> <label class="sr-only" for="commit-branch">Branch</label><input id="commit-branch" required autocomplete="off" spellcheck="false" placeholder="branch">
@@ -636,6 +644,7 @@ function tokenFields() {
   document.querySelectorAll(".gh-login").forEach(el => { el.textContent = ghLogin ? `@${ghLogin}` : ""; });
   show(".gh-help-app", !!ghApp && !useToken);
   show(".gh-help-token", !ghApp || useToken);
+  if (!$("gh-form").hidden) browse();
 }
 
 // Sign-in with the app. The access token (8 hours) is kept in memory only; the service keeps the
@@ -819,6 +828,7 @@ $("open-gh").addEventListener("click", () => {
   if (!$("gh-form").hidden) return closeGhForms();
   openForm("gh-form");
   $("gh-url").focus();
+  browse();
 });
 $("gh-cancel").addEventListener("click", closeGhForms);
 document.querySelectorAll(".gh-forget").forEach(b => b.addEventListener("click", () => { forgetToken(); say("The GitHub token is forgotten in this browser."); }));
@@ -826,6 +836,83 @@ document.querySelectorAll(".gh-signin").forEach(b => b.addEventListener("click",
 document.querySelectorAll(".gh-use-token").forEach(b => b.addEventListener("click", () => { useToken = true; tokenFields(); b.closest("form").querySelector('input[type="password"]').focus(); }));
 document.querySelectorAll(".gh-signout").forEach(b => b.addEventListener("click", signOut));
 $("gh-form").addEventListener("submit", e => { e.preventDefault(); tokenFrom($("gh-form")); openGitHub($("gh-url").value); });
+
+// ---- browsing GitHub: the repositories this sign-in or token reaches, a branch, and the model files
+// on it; choosing a file fills in its link. Signed in, the app's installations list the repositories
+// chosen for TEML; with a token, GitHub lists the ones it can read. ----
+let browsed = null; // the access the repository list was made with, so it's made again when that changes
+const opt = (value, label) => new Option(label, value);
+async function ghPages(path, pick) {
+  const out = [];
+  for (let page = 1; page <= 10; page++) {
+    const got = pick(await ghApi(`${path}${path.includes("?") ? "&" : "?"}per_page=100&page=${page}`));
+    out.push(...got);
+    if (got.length < 100) break;
+  }
+  return out;
+}
+async function browse() {
+  const token = await bearer(), viaApp = !!token && token === appToken?.value;
+  $("gh-form").querySelector(".gh-browse").hidden = !token;
+  $("gh-form").querySelector(".gh-more-repos").hidden = !viaApp;
+  if (!token) browsed = null;
+  if (!token || browsed === token) return;
+  browsed = token;
+  const repoSel = $("gh-repo");
+  repoSel.replaceChildren(opt("", "Loading repositories…"));
+  try {
+    const repos = viaApp
+      ? (await Promise.all((await ghPages("/user/installations", b => b.installations)).map(i => ghPages(`/user/installations/${i.id}/repositories`, b => b.repositories)))).flat()
+      : await ghPages("/user/repos?sort=pushed", b => b);
+    repos.sort((a, b) => (b.pushed_at ?? "").localeCompare(a.pushed_at ?? ""));
+    repoSel.replaceChildren(opt("", repos.length ? `Repository… (${repos.length})` : "No repositories"),
+      ...repos.map(r => { const o = opt(r.full_name, `${r.full_name}${r.private ? " (private)" : ""}`); o.dataset.branch = r.default_branch ?? ""; return o; }));
+  } catch (err) {
+    browsed = null;
+    repoSel.replaceChildren(opt("", "Repository…"));
+    say(`Couldn't list your repositories: ${err.message}.`);
+  }
+  resetBrowse("gh-branch", "Branch…"); resetBrowse("gh-path", "Model file…");
+}
+function resetBrowse(id, label) { $(id).replaceChildren(opt("", label)); $(id).disabled = true; }
+$("gh-repo").addEventListener("change", async e => {
+  resetBrowse("gh-branch", "Branch…"); resetBrowse("gh-path", "Model file…");
+  const full = e.target.value;
+  if (!full) return;
+  const main = e.target.selectedOptions[0].dataset.branch;
+  $("gh-branch").replaceChildren(opt("", "Loading branches…"));
+  try {
+    const names = (await ghPages(`/repos/${full}/branches`, b => b)).map(b => b.name);
+    if (main && !names.includes(main)) names.unshift(main);
+    names.sort((a, b) => (b === main) - (a === main) || a.localeCompare(b));
+    $("gh-branch").replaceChildren(...names.map(n => opt(n, n === main ? `${n} (default)` : n)));
+    $("gh-branch").disabled = false;
+    $("gh-branch").dispatchEvent(new Event("change"));
+  } catch (err) { resetBrowse("gh-branch", "Branch…"); say(`Couldn't list the branches of ${full}: ${err.message}.`); }
+});
+// TEML files first: *.teml.yaml or *.teml.yml; when there are none, every YAML file.
+$("gh-branch").addEventListener("change", async () => {
+  resetBrowse("gh-path", "Model file…");
+  const full = $("gh-repo").value, branch = $("gh-branch").value;
+  if (!full || !branch) return;
+  $("gh-path").replaceChildren(opt("", "Looking for models…"));
+  try {
+    const tree = await ghApi(`/repos/${full}/git/trees/${encodeURIComponent(branch)}?recursive=1`);
+    const files = tree.tree.filter(t => t.type === "blob").map(t => t.path);
+    const teml = files.filter(f => /\.teml\.ya?ml$/i.test(f)), yaml = teml.length ? teml : files.filter(f => /\.ya?ml$/i.test(f));
+    $("gh-path").replaceChildren(opt("", yaml.length ? (teml.length ? `Model file… (${yaml.length})` : `YAML file… (${yaml.length}, none named .teml.yaml)`) : "No YAML files on this branch"),
+      ...yaml.map(f => opt(f, f)));
+    $("gh-path").disabled = !yaml.length;
+    if (tree.truncated) say(`${full} is too large for GitHub to list every file, so some models may be missing. Paste a file's link to open it.`);
+  } catch (err) { resetBrowse("gh-path", "Model file…"); say(`Couldn't list the files on ${branch}: ${err.message}.`); }
+});
+$("gh-path").addEventListener("change", e => {
+  if (!e.target.value) return;
+  $("gh-url").value = `https://github.com/${$("gh-repo").value}/blob/${$("gh-branch").value.split("/").map(encodeURIComponent).join("/")}/${pathOf(e.target.value)}`;
+});
+$("gh-form").querySelector(".gh-more-repos").addEventListener("click", () => chooseRepos(""));
+// A pasted token is kept, and browsing starts, as soon as it is typed in.
+$("gh-token").addEventListener("change", () => { tokenFrom($("gh-form")); browse(); });
 
 function openCommit() {
   openForm("commit-form");
