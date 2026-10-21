@@ -32,7 +32,7 @@ __CSS__
   #tag-form input, .gh-form input:not([type="checkbox"]) { font: inherit; color: var(--ink); background: var(--page); border: 1px solid var(--line); border-radius: 4px; padding: 2px 6px; width: 16em; }
   #tag-form button[type="submit"], .gh-form button[type="submit"] { font: 500 13px var(--sans); color: var(--page); background: var(--ink); border: 0; border-radius: 4px; padding: 3px 10px; cursor: pointer; }
   .gh-form { margin: 0; border-left-color: var(--focus); }
-  .gh-form #gh-url { width: min(38em, 100%); }
+  .gh-form #gh-url, #start-words { width: min(28em, 100%); }
   .gh-form label:has(input[type="checkbox"]) { display: inline-flex; align-items: center; gap: 4px; }
   .gh-form small { flex-basis: 100%; color: var(--muted); }
   .gh-form .gh-signin { font: 500 13px var(--sans); color: var(--ink); background: var(--page); border: 1px solid var(--line); border-radius: 4px; padding: 2px 10px; cursor: pointer; }
@@ -139,6 +139,7 @@ __HIGHLIGHT__
       <span class="nav" role="group" aria-label="Go back or forward"><button type="button" class="btn" id="back" aria-label="Back" title="Back to where you were (Ctrl+O)" disabled>←</button><button type="button" class="btn" id="forward" aria-label="Forward" title="Forward again (Ctrl+I)" disabled>→</button></span>
       <button type="button" class="btn" id="toggle-source" aria-controls="editor" aria-expanded="true">Hide source</button>
       <label class="sr-only" for="examples">Load an example</label>
+      <button type="button" class="btn" id="start-open" aria-controls="start-form" aria-expanded="false" title="Add a slice from one sentence">Start a slice…</button>
       <select id="examples"><option value="">Examples…</option></select>
       <button type="button" class="btn" id="open">Open file…</button>
       <button type="button" class="btn" id="open-gh" aria-controls="gh-form" aria-expanded="false">Open from GitHub…</button>
@@ -151,6 +152,11 @@ __HIGHLIGHT__
     <p id="status" role="status"></p>
     <p id="compare" hidden><span id="compare-text"></span> <label class="sr-only" for="other-when">The other version comes</label><select id="other-when"><option value="before">Other is before yours</option><option value="after">Other is after yours</option></select> <span id="compare-counts"></span> <button type="button" class="link" id="tag-open" hidden aria-controls="tag-form" aria-expanded="false"></button> <button type="button" class="link" id="stop-compare">Stop comparing</button></p>
     <form id="tag-form" hidden><label for="tag-epic">Epic for <span id="tag-what"></span></label> <input id="tag-epic" list="tag-epics" autocomplete="off" required placeholder="Epic name, such as Dealer offers"><datalist id="tag-epics"></datalist> <button type="submit" id="tag-go">Tag</button> <button type="button" class="link" id="tag-cancel">Cancel</button></form>
+    <form id="start-form" class="gh-form" hidden>
+      <label for="start-words">What would you like to start with?</label> <input id="start-words" required autocomplete="off" placeholder="Customer places an order">
+      <button type="submit">Add slice</button> <button type="button" class="link" id="start-cancel">Cancel</button>
+      <small>A sentence, a command such as Place order, or an event such as Order placed. The other pieces are filled in as suggestions you can rename or delete.</small>
+    </form>
     <form id="gh-form" class="gh-form" hidden>
       <label for="gh-url">GitHub file</label> <input id="gh-url" type="url" required placeholder="https://github.com/owner/repo/blob/main/model.teml.yaml">
       <span class="gh-app"><button type="button" class="gh-signin" hidden>Sign in with GitHub</button> <button type="button" class="link gh-use-token" hidden>Use a token instead</button><span class="gh-who" hidden>Signed in to GitHub as <b class="gh-login"></b></span> <button type="button" class="link gh-signout" hidden>Sign out</button></span>
@@ -301,6 +307,37 @@ $("tag-form").addEventListener("submit", e => {
   replaceSource(r.text);
   board.epic = epic;
   say(`Tagged ${r.tagged.length} slice${r.tagged.length > 1 ? "s" : ""} with Epic: ${epic}, and the board shows that epic (choose All slices in its Epic list to see everything). Ctrl+Z or ⌘Z in the editor undoes the tagging.${skipped}`);
+});
+// ---- starting a slice from one sentence (start-slice.mjs): added at the end, then selected ----
+const spaced = n => n.replace(/([a-z0-9])([A-Z])/g, "$1 $2");
+function closeStart() { $("start-form").hidden = true; $("start-open").setAttribute("aria-expanded", "false"); }
+$("start-open").addEventListener("click", () => {
+  if (!$("start-form").hidden) return closeStart();
+  closeGhForms();
+  $("start-form").hidden = false;
+  $("start-open").setAttribute("aria-expanded", "true");
+  $("start-words").focus();
+});
+$("start-cancel").addEventListener("click", closeStart);
+$("start-form").addEventListener("submit", e => {
+  e.preventDefault();
+  const words = $("start-words").value;
+  const r = board.startSlice(words);
+  if (r.error) return say(r.error);
+  const { plan } = r;
+  replaceSource(r.text);
+  closeStart();
+  $("start-words").value = "";
+  // The slice's lines selected in the editor, which selects it on the board.
+  const head = r.text.indexOf(`- ${plan.name}:`, r.from);
+  const line = at => r.text.slice(0, at).split("\n").length;
+  showText({ line: line(head), col: 1, end: line(r.to) }, true);
+  src.setSelectionRange(r.text.lastIndexOf("\n", head) + 1, r.to);
+  fromCaret("push");
+  const who = plan.trigger?.automation ? `, run by the automation ${spaced(plan.trigger.automation)}`
+    : plan.screen?.isNew ? `, and a new screen, ${spaced(plan.screen.name)}, for ${plan.actorIsNew ? "a new actor, " : ""}${spaced(plan.screen.actor)}`
+    : plan.screen ? `, on ${spaced(plan.screen.actor)}'s screen ${spaced(plan.screen.name)}` : "";
+  say(`Added ${spaced(plan.name)}: the command ${spaced(plan.command)} and the event ${spaced(plan.event)}${who}. These are suggestions: rename or delete anything that doesn't fit.${/^apiVersion:/m.test(r.text) ? " This model is compliant, so Problems lists what the new slice still needs, such as its data." : ""} Ctrl+Z or ⌘Z in the editor undoes it.`);
 });
 // Replaces the editor's text as one edit that its undo can take back, then redraws at once.
 function replaceSource(text) {
@@ -763,6 +800,7 @@ async function openGitHub(link) {
 
 function openForm(id) {
   closeGhForms();
+  closeStart();
   tokenFields();
   $(id).hidden = false;
   if (id === "gh-form") $("open-gh").setAttribute("aria-expanded", "true");

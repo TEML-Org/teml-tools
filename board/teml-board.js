@@ -25,6 +25,8 @@
 // slices only, and so do the exports. The epic attribute (or el.epic) chooses it: absent shows every
 // slice, epic="" the slices with no epic. el.tagEpic(names, epic) returns { text, tagged, skipped }:
 // the source with Epic: epic written into those slices' meta; the page sets it as the new source.
+// el.startSlice(words) reads one sentence as a new slice (start-slice.mjs) and returns { text, from, to,
+// plan }: the source with the slice added at the end, and where it is; or { error }.
 // Export: toSVG() returns the board as SVG text; toPNG() resolves to a PNG Blob. The toolbar's
 // SVG and PNG buttons download them. Exports use the light colours whatever the theme.
 // Event: "teml-load", detail { model, problems, changes }, after every load; changes is the
@@ -54,6 +56,7 @@ import { mountBoard, toSVG, findSlices, wireframeOf, isImage } from "./board.js"
 import { mountEr } from "./er.js";
 import { diff } from "../diff.mjs";
 import { epics, showEpic, tagSlices } from "../epics.mjs";
+import { planSlice, addSlice } from "../start-slice.mjs";
 import tokens from "./tokens.css";
 import css from "./board.css";
 import ui from "./toolbar.html";
@@ -113,6 +116,12 @@ class TemlBoard extends HTMLElement {
   get epic() { return this.getAttribute("epic"); }
   set epic(v) { if (v == null) this.removeAttribute("epic"); else this.setAttribute("epic", v); }
   tagEpic(names, epic) { return tagSlices(this.#source ?? "", names, epic); }
+  startSlice(words) {
+    const plan = planSlice(words, this.#model);
+    if (plan.error) return plan;
+    const r = addSlice(this.#source ?? "", plan, words);
+    return r.error ? r : { ...r, plan };
+  }
   #syncEpics(m) {
     const { list, none } = epics(m), epic = this.epic, box = this.#shadow.querySelector(".epic"), sel = box.querySelector("select");
     const opt = (v, label) => `<option value="${esc(v)}">${esc(label)}</option>`;
