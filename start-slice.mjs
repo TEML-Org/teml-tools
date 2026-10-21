@@ -151,10 +151,11 @@ export function planSlice(text, M = null) {
   };
 }
 
-// Writes the plan into the document's text: the slice at the end of `slices`, and a new screen and
-// actor at the end of `screens` and `actors`, each list made when missing. Returns { text, from, to } with the slice's range, or
+// Writes the plan into the document's text: the slice at the end of `slices` (or, with place
+// { after: name } or { before: name }, next to that slice), and a new screen and actor at the end of
+// `screens` and `actors`, each list made when missing. Returns { text, from, to } with the slice's range, or
 // { error } when the source doesn't parse or a list is written in a way this can't add to.
-export function addSlice(text, plan, said = "") {
+export function addSlice(text, plan, said = "", place = null) {
   let t = text;
   if (plan.actorIsNew) {
     const r = addItem(t, "actors", [`- ${plan.actor}:`], { before: "screens", orBefore: "slices" });
@@ -168,13 +169,14 @@ export function addSlice(text, plan, said = "") {
   }
   const note = said.trim() ? [`# Started from "${said.trim().replace(/"/g, "'")}"`] : [];
   const trigger = plan.trigger ? Object.entries(plan.trigger).map(([k, v]) => `    trigger: { ${k}: ${v} }`) : [];
-  return addItem(t, "slices", [...note, `- ${plan.name}:`, ...trigger, `    events: [${plan.event}]`], { gap: true });
+  return addItem(t, "slices", [...note, `- ${plan.name}:`, ...trigger, `    events: [${plan.event}]`], { gap: true, place });
 }
 
 // Adds an item (its lines, written as for a list item at column 0) at the end of a top-level list,
 // making the list when it's missing: before the key `before` when there is one, else at the end.
-// `gap` puts a blank line before the item when the list already has items. Returns { text, from, to }.
-function addItem(text, key, lines, { before = null, orBefore = null, gap = false } = {}) {
+// `gap` puts a blank line between the item and its neighbours when the list already has items, and
+// `place` ({ after: name } or { before: name }) puts it next to a named item. Returns { text, from, to }.
+function addItem(text, key, lines, { before = null, orBefore = null, gap = false, place = null } = {}) {
   const doc = parseDocument(text);
   if (doc.errors.length) return { error: "Fix the YAML first: the source doesn't parse." };
   const root = doc.contents;
@@ -187,10 +189,24 @@ function addItem(text, key, lines, { before = null, orBefore = null, gap = false
     const out = text.slice(0, at) + head + item + tail + text.slice(end);
     return { text: out, from: at + head.length, to: at + head.length + item.length - 1 };
   };
+  const named = name => list.items.find(it => (isMap(it) && it.items.length === 1 && isScalar(it.items[0].key) ? it.items[0].key.value : isScalar(it) ? it.value : null) === name);
+  if (place && !(isSeq(list) && !list.flow && named(place.after ?? place.before))) {
+    return { error: `${place.after ?? place.before} isn't written in this file's ${key}, so a slice can't be put next to it here.` };
+  }
   if (isSeq(list) && !list.flow && list.items.length) {
     const pad = " ".repeat(list.range[0] - at0(list.range[0]));
+    if (place?.before) {
+      // At the start of the item's line, above any comment lines that sit just over it.
+      let at = at0(named(place.before).range[0]);
+      while (at > 0) {
+        const prev = at0(at - 1);
+        if (!/^\s*#/.test(text.slice(prev, at))) break;
+        at = prev;
+      }
+      return write(at, at, "", pad, gap ? "\n" : "");
+    }
     // Just after the line that ends the last item, so comments that follow stay where they are.
-    let e = list.items[list.items.length - 1].range?.[1] ?? list.range[1];
+    let e = (place?.after ? named(place.after) : list.items[list.items.length - 1]).range?.[1] ?? list.range[1];
     while (e > 0 && /\s/.test(text[e - 1])) e--;
     const nlAt = text.indexOf("\n", e);
     const at = nlAt < 0 ? text.length : nlAt + 1;

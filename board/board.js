@@ -432,7 +432,7 @@ export function mountBoard(root, M, opts = {}) {
     : `Screen ${sel(nid, spaced(t.name))}${who(t.name)}`;
   function sliceSummary(s, withScreens = false) {
     const i = sliceOf(s);
-    const head = `<h2><span class="kind slice">${s.kind === "view" ? "View slice" : "Slice"}</span>${esc(spaced(s.name))}${erBtn(erId("slice:" + i))}</h2>`;
+    const head = `<h2><span class="kind slice">${s.kind === "view" ? "View slice" : "Slice"}</span>${esc(spaced(s.name))}${erBtn(erId("slice:" + i))}${insertBtns(s)}</h2>`;
     const ch = changeOf.get(s.name);
     const what = d => esc(d).replace(/`([^`]+)`/g, "<code>$1</code>");
     const changes = !ch ? "" : ch.change === "added" ? `<dt>Changes</dt><dd>Added in this version</dd>`
@@ -515,6 +515,8 @@ export function mountBoard(root, M, opts = {}) {
     return !s ? null : s.kind === "view" ? `view:${s.view}` : s.events[0] ? `evt:${s.events[0].name}` : `cmd:${s.command.name}`;
   }
   const erBtn = id => id ? `<button type="button" class="link er-open" data-er="${esc(id)}" title="ER diagram (e)">ER diagram</button>` : "";
+  // Add slice before or after this one, when the page can (opts.onInsert, with { before } or { after }).
+  const insertBtns = s => !opts.onInsert ? "" : `<span class="insert"><button type="button" class="link" data-insert="before" data-name="${esc(s.name)}" title="O">Add slice before</button> <button type="button" class="link" data-insert="after" data-name="${esc(s.name)}" title="o">Add slice after</button></span>`;
 
   let selected = 0, selectedId = null;
   // how: why a person selected it ("click", "link", "move", "jump"), passed to opts.onSelect; none
@@ -557,6 +559,8 @@ export function mountBoard(root, M, opts = {}) {
   detail.addEventListener("click", e => {
     const er = e.target.closest("[data-er]");
     if (er) return opts.onEr?.(er.dataset.er);
+    const ins = e.target.closest("[data-insert]");
+    if (ins) return opts.onInsert?.({ [ins.dataset.insert]: ins.dataset.name });
     const wf = e.target.closest("[data-wf-open]");
     if (wf) return viewWireframe(wf.dataset.wfOpen);
     const b = e.target.closest("[data-go]"); if (b) { select(b.dataset.go, true, "link"); focusItem(b.dataset.go); }
@@ -565,7 +569,8 @@ export function mountBoard(root, M, opts = {}) {
   // ---- keyboard: one tab stop for the board. Arrow keys, or h j k l as in Vim, move to the nearest
   // sticky or heading and select it; w and b go to the next and previous slice, gg (or Home) and
   // G (or End) to the first and last; i asks the page to edit the selection's text (opts.onSelect, "edit");
-// v shows the selection's wireframe full size;
+// v shows the selection's wireframe full size; o and O ask the page to add a slice after or before the
+  // selection's slice (opts.onInsert);
   // e opens the ER diagram of the selection (opts.onEr, with the entity's id; see er.js). ----
   const items = () => [...board.querySelectorAll("[data-id]")];
   function rove(el) { if (!el) return; items().forEach(b => b.tabIndex = b === el ? 0 : -1); }
@@ -586,6 +591,7 @@ export function mountBoard(root, M, opts = {}) {
     else if (key === "w" || key === "b") next = headAt(i + (key === "w" ? 1 : -1));
     else if (key === "i") { e.preventDefault(); return opts.onSelect?.(cur.dataset.id, "edit"); }
     else if (key === "e") { e.preventDefault(); return opts.onEr?.(erId(cur.dataset.id)); }
+    else if ((key === "o" || key === "O") && opts.onInsert) { e.preventDefault(); return opts.onInsert({ [key === "o" ? "after" : "before"]: M.slices[i].name }); }
     else if (key === "v") { e.preventDefault(); return viewWireframe(wireframeFor(cur.dataset.id)); }
     else if (DIRS[key]) {
       const [dx, dy] = DIRS[key], c = center(cur);

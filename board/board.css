@@ -183,6 +183,8 @@
 
   /* The ER diagram (er.js): a window over the page, entities as tables in columns by kind. */
   .kind.agg { background: var(--agg); } .kind.type { background: var(--surface); color: var(--ink); border: 1px solid var(--screen-edge); }
+  .detail h2 .insert { display: inline-flex; gap: 10px; font: 500 12.5px var(--sans); color: var(--muted); }
+  .detail h2 .insert .link { font: inherit; color: inherit; }
   .detail h2 .er-open { margin-left: auto; font-size: 12.5px; font-weight: 500; text-transform: none; letter-spacing: 0; color: var(--muted); }
   /* Wireframes: a thumbnail on a screen sticky, a picture in the details, one full size (.wfv). */
   .note.has-thumb { justify-content: flex-start; }

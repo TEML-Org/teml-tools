@@ -25,8 +25,11 @@
 // slices only, and so do the exports. The epic attribute (or el.epic) chooses it: absent shows every
 // slice, epic="" the slices with no epic. el.tagEpic(names, epic) returns { text, tagged, skipped }:
 // the source with Epic: epic written into those slices' meta; the page sets it as the new source.
-// el.startSlice(words) reads one sentence as a new slice (start-slice.mjs) and returns { text, from, to,
-// plan }: the source with the slice added at the end, and where it is; or { error }.
+// el.startSlice(words, place) reads one sentence as a new slice (start-slice.mjs) and returns { text,
+// from, to, plan }: the source with the slice added at the end (or next to a slice, with place
+// { after: name } or { before: name }), and where it is; or { error }. With the insertable attribute,
+// a slice's details offer Add slice before and after, and o and O do the same on the board: each fires
+// "teml-insert", detail { after } or { before }, for the page to ask what the new slice is.
 // Export: toSVG() returns the board as SVG text; toPNG() resolves to a PNG Blob. The toolbar's
 // SVG and PNG buttons download them. Exports use the light colours whatever the theme.
 // Event: "teml-load", detail { model, problems, changes }, after every load; changes is the
@@ -116,10 +119,10 @@ class TemlBoard extends HTMLElement {
   get epic() { return this.getAttribute("epic"); }
   set epic(v) { if (v == null) this.removeAttribute("epic"); else this.setAttribute("epic", v); }
   tagEpic(names, epic) { return tagSlices(this.#source ?? "", names, epic); }
-  startSlice(words) {
+  startSlice(words, place = null) {
     const plan = planSlice(words, this.#model);
     if (plan.error) return plan;
-    const r = addSlice(this.#source ?? "", plan, words);
+    const r = addSlice(this.#source ?? "", plan, words, place);
     return r.error ? r : { ...r, plan };
   }
   #syncEpics(m) {
@@ -226,7 +229,8 @@ class TemlBoard extends HTMLElement {
   set moreKeys(k) { this.#moreKeys = k ?? []; this.#keyList(); }
   #keyList() {
     const KEYS = [["h j k l", "Move left, down, up or right to the nearest sticky and select it (arrow keys too)"], ["w  b", "Next or previous slice"],
-      ["gg  G", "First or last slice"], ["e", "ER diagram of the selection"], ["v", "Wireframe of the selection, full size"], ["/", "Find a slice"], ["Enter", "Select"], ["?", "Show or hide these keys"], ...this.#moreKeys];
+      ["gg  G", "First or last slice"], ["e", "ER diagram of the selection"], ["v", "Wireframe of the selection, full size"], ["/", "Find a slice"], ["Enter", "Select"],
+      ...(this.hasAttribute("insertable") ? [["o  O", "Add a slice after or before the selected one"]] : []), ["?", "Show or hide these keys"], ...this.#moreKeys];
     this.#shadow.querySelector(".keys-help dl").innerHTML = KEYS.map(([k, w]) => `<dt>${k.split(/\s+/).map(x => x === "or" ? " or " : `<kbd>${esc(x)}</kbd>`).join("")}</dt><dd>${esc(w)}</dd>`).join("");
   }
   #keys() {
@@ -453,7 +457,8 @@ class TemlBoard extends HTMLElement {
     root.querySelector(".scroller").setAttribute("aria-label", `${m.metadata?.name ?? "Event model"} board${epic === null ? "" : `, ${epic ? `epic ${epic}` : "slices with no epic"}`}`);
     const empty = epic === null ? undefined : epic ? `No slice has <code>Epic: ${esc(epic)}</code>. Choose another epic, or All slices.` : "Every slice has an epic. Choose one, or All slices.";
     this.#ctl = mountBoard(root, this.#shown, { select: keep?.selected() ?? this.getAttribute("select"), zoom: keep?.zoom(), reveal: !keep, changes: this.#changes, baseAfter: this.#baseAfter, empty,
-      thumbs: this.#thumbs, asset: key => this.#asset(key), onSelect: (nid, how) => this.#picked(nid, how), onEr: id => this.showEr(id) });
+      thumbs: this.#thumbs, asset: key => this.#asset(key), onSelect: (nid, how) => this.#picked(nid, how), onEr: id => this.showEr(id),
+      onInsert: this.hasAttribute("insertable") ? place => this.dispatchEvent(new CustomEvent("teml-insert", { detail: place })) : null });
     // The Wireframes button, once any screen shows a picture (with an epic, any of the whole model's).
     root.querySelector(".wf-group").hidden = !m.slices.some(s => (s.kind === "view" ? s.readBy : [s.trigger]).some(r => wfPicture(m, s, r)));
     if (was) this.show(was, { scroll: false });

@@ -153,7 +153,7 @@ __HIGHLIGHT__
     <p id="compare" hidden><span id="compare-text"></span> <label class="sr-only" for="other-when">The other version comes</label><select id="other-when"><option value="before">Other is before yours</option><option value="after">Other is after yours</option></select> <span id="compare-counts"></span> <button type="button" class="link" id="tag-open" hidden aria-controls="tag-form" aria-expanded="false"></button> <button type="button" class="link" id="stop-compare">Stop comparing</button></p>
     <form id="tag-form" hidden><label for="tag-epic">Epic for <span id="tag-what"></span></label> <input id="tag-epic" list="tag-epics" autocomplete="off" required placeholder="Epic name, such as Dealer offers"><datalist id="tag-epics"></datalist> <button type="submit" id="tag-go">Tag</button> <button type="button" class="link" id="tag-cancel">Cancel</button></form>
     <form id="start-form" class="gh-form" hidden>
-      <label for="start-words">What would you like to start with?</label> <input id="start-words" required autocomplete="off" placeholder="Customer places an order">
+      <label for="start-words">What would you like to start with<span id="start-where"></span>?</label> <input id="start-words" required autocomplete="off" placeholder="Customer places an order">
       <button type="submit">Add slice</button> <button type="button" class="link" id="start-cancel">Cancel</button>
       <small>A sentence, a command such as Place order, or an event such as Order placed. The other pieces are filled in as suggestions you can rename or delete.</small>
     </form>
@@ -193,7 +193,7 @@ __HIGHLIGHT__
     </section>
     <div class="vsplit" id="vsplit" role="separator" aria-orientation="vertical" aria-controls="editor" aria-label="Resize the source" aria-valuemin="20" aria-valuemax="70" tabindex="0"></div>
     <section class="board-pane" aria-label="Board">
-      <teml-board id="board" hide-problems split="30"></teml-board>
+      <teml-board id="board" hide-problems split="30" insertable></teml-board>
     </section>
   </main>
 </div>
@@ -310,23 +310,31 @@ $("tag-form").addEventListener("submit", e => {
 });
 // ---- starting a slice from one sentence (start-slice.mjs): added at the end, then selected ----
 const spaced = n => n.replace(/([a-z0-9])([A-Z])/g, "$1 $2");
+// Where the next slice goes: null for the end, or { after: name } or { before: name } from the board.
+let startPlace = null;
 function closeStart() { $("start-form").hidden = true; $("start-open").setAttribute("aria-expanded", "false"); }
-$("start-open").addEventListener("click", () => {
-  if (!$("start-form").hidden) return closeStart();
+function openStart(place) {
   closeGhForms();
+  startPlace = place;
+  const at = place && (place.after ?? place.before);
+  $("start-where").textContent = at ? ` ${place.after ? "after" : "before"} ${spaced(at)}` : "";
   $("start-form").hidden = false;
   $("start-open").setAttribute("aria-expanded", "true");
   $("start-words").focus();
-});
-$("start-cancel").addEventListener("click", closeStart);
+}
+$("start-open").addEventListener("click", () => $("start-form").hidden || startPlace ? openStart(null) : closeStart());
+board.addEventListener("teml-insert", e => openStart(e.detail));
+$("start-cancel").addEventListener("click", () => { closeStart(); startPlace = null; });
+$("start-words").addEventListener("keydown", e => { if (e.key === "Escape") { closeStart(); startPlace = null; board.focusSelection(); } });
 $("start-form").addEventListener("submit", e => {
   e.preventDefault();
   const words = $("start-words").value;
-  const r = board.startSlice(words);
+  const place = startPlace, r = board.startSlice(words, place);
   if (r.error) return say(r.error);
   const { plan } = r;
   replaceSource(r.text);
   closeStart();
+  startPlace = null;
   $("start-words").value = "";
   // The slice's lines selected in the editor, which selects it on the board.
   const head = r.text.indexOf(`- ${plan.name}:`, r.from);
@@ -337,7 +345,8 @@ $("start-form").addEventListener("submit", e => {
   const who = plan.trigger?.automation ? `, run by the automation ${spaced(plan.trigger.automation)}`
     : plan.screen?.isNew ? `, and a new screen, ${spaced(plan.screen.name)}, for ${plan.actorIsNew ? "a new actor, " : ""}${spaced(plan.screen.actor)}`
     : plan.screen ? `, on ${spaced(plan.screen.actor)}'s screen ${spaced(plan.screen.name)}` : "";
-  say(`Added ${spaced(plan.name)}: the command ${spaced(plan.command)} and the event ${spaced(plan.event)}${who}. These are suggestions: rename or delete anything that doesn't fit.${/^apiVersion:/m.test(r.text) ? " This model is compliant, so Problems lists what the new slice still needs, such as its data." : ""} Ctrl+Z or ⌘Z in the editor undoes it.`);
+  const where = place ? ` ${place.after ? "after" : "before"} ${spaced(place.after ?? place.before)}` : "";
+  say(`Added ${spaced(plan.name)}${where}: the command ${spaced(plan.command)} and the event ${spaced(plan.event)}${who}. These are suggestions: rename or delete anything that doesn't fit.${/^apiVersion:/m.test(r.text) ? " This model is compliant, so Problems lists what the new slice still needs, such as its data." : ""} Ctrl+Z or ⌘Z in the editor undoes it.`);
 });
 // Replaces the editor's text as one edit that its undo can take back, then redraws at once.
 function replaceSource(text) {
