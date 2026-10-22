@@ -10,7 +10,8 @@
 // height, with the details in a strip below it; the value is the strip's starting height in percent,
 // default 30, and dragging the bar between them resizes it), hide-details (with split: folds the details
 // away; the toolbar's Hide details button and the Show details bar toggle it). After a resize or a
-// toggle the element fires "teml-split" with detail { size, hidden }.
+// toggle the element fires "teml-split" with detail { size, hidden }. no-details (with split): the page shows
+// the details itself, so the board fills the element and offers no strip.
 // Read-only: problems ([{ level, code, where, message, line, col, file }]).
 // A model split across files (spec §3.2): src loads the parts its include lists from beside it.
 // For source, set el.parts = { path: text } (el.include lists the paths the source asks for).
@@ -30,6 +31,10 @@
 // { after: name } or { before: name }), and where it is; or { error }. With the insertable attribute,
 // a slice's details offer Add slice before and after, and o and O do the same on the board: each fires
 // "teml-insert", detail { after } or { before }, for the page to ask what the new slice is.
+// Marks, for a page that reviews the model: el.marks = [{ slice, name?, element?, count?, label?, tone?, say? }]
+// puts a count (open comments, say) on a slice's heading or on one of its stickies, chosen by element or by
+// the sticky's name, and a label (a review stage, say) on a heading; tone "good", "bad" or "info" colours the
+// label. say is read out with the count ("2 open comments"). Marks stay through redraws; set [] to clear them.
 // Export: toSVG() returns the board as SVG text; toPNG() resolves to a PNG Blob. The toolbar's
 // SVG and PNG buttons download them. Exports use the light colours whatever the theme.
 // Event: "teml-load", detail { model, problems, changes }, after every load; changes is the
@@ -55,7 +60,7 @@
 // URL, or loads them itself with el.assets = key => URL (or a promise of one, or null), key being the
 // path from the root file's folder ("wireframes/check-in.svg", "parts/wireframes/a.png").
 import { parse, mergedText } from "../teml-core.mjs";
-import { mountBoard, toSVG, findSlices, wireframeOf, isImage } from "./board.js";
+import { mountBoard, toSVG, findSlices, wireframeOf, isImage, markTargets } from "./board.js";
 import { mountEr } from "./er.js";
 import { diff } from "../diff.mjs";
 import { epics, showEpic, tagSlices } from "../epics.mjs";
@@ -88,10 +93,10 @@ addEventListener("keydown", e => {
 });
 
 class TemlBoard extends HTMLElement {
-  static observedAttributes = ["src", "select", "split", "hide-details", "epic"];
+  static observedAttributes = ["src", "select", "split", "hide-details", "no-details", "epic"];
   #shadow; #ctl = null; #model = null; #problems = []; #source = null; #started = false; #req = 0; #stale = false; #base = null; #baseAfter = false; #changes = null;
   #parts = {}; #include = []; #data = null; #shown = null; #elements = () => []; #elementAt = () => null; #moreKeys = []; #er = null;
-  #assetBase = null; #assets = null; #urls = new Map(); #thumbs = true;
+  #assetBase = null; #assets = null; #urls = new Map(); #thumbs = true; #marks = [];
 
   constructor() {
     super();
@@ -268,10 +273,10 @@ class TemlBoard extends HTMLElement {
   }
   #size = 30;
   #syncDetails() {
-    const split = this.hasAttribute("split"), hidden = split && this.hasAttribute("hide-details"), q = s => this.#shadow.querySelector(s);
-    q(".details-group").hidden = !split;
-    q(".splitter").hidden = !split || hidden;
-    q(".details-rail").hidden = !hidden;
+    const split = this.hasAttribute("split"), none = split && this.hasAttribute("no-details"), hidden = split && this.hasAttribute("hide-details"), q = s => this.#shadow.querySelector(s);
+    q(".details-group").hidden = !split || none;
+    q(".splitter").hidden = !split || hidden || none;
+    q(".details-rail").hidden = !hidden || none;
     q(".details-toggle").textContent = hidden ? "Show details" : "Hide details";
     q(".details-toggle").setAttribute("aria-expanded", !hidden);
   }
@@ -351,7 +356,7 @@ class TemlBoard extends HTMLElement {
     if (name === "split") {
       if (value !== null) this.#resize(Number.parseFloat(value) || 30);
     }
-    if (name === "split" || name === "hide-details") this.#syncDetails();
+    if (name === "split" || name === "hide-details" || name === "no-details") this.#syncDetails();
     if (name === "epic" && this.#model) { this.#draw(this.#model); this.#emit(); }
   }
 
@@ -465,6 +470,24 @@ class TemlBoard extends HTMLElement {
     this.#er = mountEr(root, m, { onShow: at => this.#fromEr(at), onClose: () => this.focusSelection() });
     if (erWas) this.#er.open(erWas);
     this.#canExport();
+    this.#paintMarks();
+  }
+
+  get marks() { return this.#marks; }
+  set marks(list) { this.#marks = list ?? []; this.#paintMarks(); }
+  #paintMarks() {
+    const root = this.#shadow;
+    root.querySelectorAll(".mark").forEach(e => e.remove());
+    root.querySelectorAll("[data-plain-label]").forEach(e => { e.setAttribute("aria-label", e.dataset.plainLabel); delete e.dataset.plainLabel; });
+    if (!this.#shown) return;
+    for (const m of markTargets(this.#shown, this.#marks)) {
+      const node = root.querySelector(`.board [data-id="${m.id}"]`);
+      if (!node) continue;
+      if (m.label) node.querySelector(".meta")?.insertAdjacentHTML("afterbegin", `<span class="chip mark mark-label${m.tone ? " " + esc(m.tone) : ""}">${esc(m.label)}</span>`);
+      if (m.count) node.insertAdjacentHTML("beforeend", `<span class="mark mark-count" aria-hidden="true">${m.count}</span>`);
+      const said = [m.label, m.count ? `${m.count}${m.say ? " " + m.say : ""}` : ""].filter(Boolean).join(", ");
+      if (said) { node.dataset.plainLabel ??= node.getAttribute("aria-label"); node.setAttribute("aria-label", `${node.dataset.plainLabel}, ${said}`); }
+    }
   }
 
   #showProblems() {

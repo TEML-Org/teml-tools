@@ -105,6 +105,24 @@ export function findSlices(M, query, limit = 8) {
   return scored.sort((a, b) => a.rank - b.rank || a.index - b.index).slice(0, limit).map(({ rank, ...m }) => m);
 }
 
+// Marks a page puts on the board (<teml-board>'s marks): each { slice, name?, element?, count?, label?, tone?, say? }
+// goes on a slice's heading, or on one of its stickies, chosen by element ("cmd", "evt:0", …) or by the
+// sticky's name. Returns { id, count, label, tone, say } by board id ("slice:2", "2:evt:0"), for the slices
+// drawn; a mark whose slice or sticky isn't on the board is left out.
+export function markTargets(M, marks) {
+  const notes = layout(M).notes, out = [];
+  for (const m of marks ?? []) {
+    const i = M.slices.findIndex(s => s.name === m.slice);
+    if (i < 0) continue;
+    const el = m.element ?? (m.name == null ? "slice" : notes.find(n => n.slice === i && n.name === m.name)?.id.slice(String(i).length + 1));
+    if (!el) continue;
+    const id = el === "slice" ? `slice:${i}` : `${i}:${el}`;
+    if (el !== "slice" && !notes.some(n => n.id === id)) continue;
+    out.push({ id, count: m.count ?? 0, label: el === "slice" ? m.label ?? "" : "", tone: m.tone ?? "", say: m.say ?? "" });
+  }
+  return out;
+}
+
 // Notes and slices are identified by slice index, so names repeated across slices stay distinct.
 // opts.thumbs: screens with an image wireframe grow to show it, and so does their lane's row.
 export function layout(M, { thumbs = false } = {}) {
