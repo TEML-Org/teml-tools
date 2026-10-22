@@ -76,6 +76,13 @@
   /* Changes against a base version (<teml-board>.base): a chip and a bar over the column. */
   .chip.added { border: 1px solid var(--added); color: var(--added); }
   .chip.changed { border: 1px solid var(--changed); color: var(--changed); }
+  /* Marks a page puts on the board (el.marks): a label on a heading, a count on a heading or sticky. */
+  .chip.mark-label { border: 1px solid var(--line); color: var(--ink); background: var(--surface); }
+  .chip.mark-label.good { border-color: var(--added); color: var(--added); }
+  .chip.mark-label.bad { border-color: var(--err); color: var(--err); }
+  .chip.mark-label.info { border-color: var(--focus); color: var(--focus); }
+  .mark-count { position: absolute; top: -7px; right: -7px; z-index: 3; min-width: 18px; height: 18px; padding: 0 5px; box-sizing: border-box; border-radius: 9px; background: var(--focus); color: var(--surface); font: 700 11px/18px var(--sans); text-align: center; pointer-events: none; }
+  .col-head .mark-count { top: 6px; right: 0; }
   .chip.removed { border: 1px solid var(--err); color: var(--err); }
   .col-bar { position: absolute; top: 0; height: 4px; z-index: 1; }
   .col-bar.added { background: var(--added); } .col-bar.changed { background: var(--changed); } .col-bar.removed { background: var(--err); }
@@ -161,6 +168,9 @@
   /* hide-details: the strip folds to a slim bar that brings it back. */
   :host([split][hide-details]) { grid-template-rows: auto auto minmax(0, 1fr) auto 0; }
   :host([split][hide-details]) .detail { display: none; }
+  /* no-details: the page shows the details itself. */
+  :host([split][no-details]) { grid-template-rows: auto auto minmax(0, 1fr) 0 0; }
+  :host([split][no-details]) .detail { display: none; }
   .details-rail { all: unset; box-sizing: border-box; grid-area: split; display: flex; align-items: center; justify-content: center; gap: 8px; margin-top: 8px; padding: 8px; border: 1px solid var(--line); border-radius: 8px; background: var(--surface); color: var(--muted); font: 600 11px/1 var(--sans); text-transform: uppercase; letter-spacing: 0.07em; cursor: pointer; }
   .details-rail:hover { color: var(--ink); background: var(--label-bg); }
   .details-rail:focus-visible { outline: 2px solid var(--focus); outline-offset: -2px; }

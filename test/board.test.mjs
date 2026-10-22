@@ -3,7 +3,7 @@ import { test } from "node:test";
 import assert from "node:assert/strict";
 import fs from "fs";
 import { parse } from "../teml-core.mjs";
-import { layout, toSVG, findSlices } from "../board/board.js";
+import { layout, toSVG, findSlices, markTargets } from "../board/board.js";
 
 const here = f => new URL(f, import.meta.url).pathname;
 const read = f => fs.readFileSync(f, "utf8");
@@ -161,4 +161,22 @@ test("slice metadata grows the headings to the longest list, and draws in the ex
   const svg = toSVG(doc("      meta: { Story: LIB-42, Link: https://x.example/LIB-42 }\n"));
   assert.match(svg, />LIB-42</);
   assert.match(svg, />x\.example\/LIB-42</);
+});
+
+test("marks go on a slice's heading, or on a sticky chosen by element or by name", () => {
+  const M = parse(hotel).model, i = M.slices.findIndex(s => s.name === "CheckIn");
+  assert.deepEqual(markTargets(M, [
+    { slice: "CheckIn", count: 2, label: "Accepted", tone: "good", say: "open comments" },
+    { slice: "CheckIn", element: "cmd", count: 1 },
+    { slice: "CheckIn", name: "GuestCheckedIn", count: 3 },
+    { slice: "CheckIn", name: "FrontDeskConsole", count: 1, label: "only on headings" },
+  ]), [
+    { id: `slice:${i}`, count: 2, label: "Accepted", tone: "good", say: "open comments" },
+    { id: `${i}:cmd`, count: 1, label: "", tone: "", say: "" },
+    { id: `${i}:evt:0`, count: 3, label: "", tone: "", say: "" },
+    { id: `${i}:trig`, count: 1, label: "", tone: "", say: "" },
+  ]);
+  // Not on the board: an unknown slice, a sticky the slice doesn't draw, an element it hasn't.
+  assert.deepEqual(markTargets(M, [{ slice: "Nope", count: 1 }, { slice: "CheckIn", name: "Nope", count: 1 }, { slice: "CheckIn", element: "evt:9" }]), []);
+  assert.deepEqual(markTargets(M, null), []);
 });
