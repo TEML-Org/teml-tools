@@ -83,6 +83,7 @@
   .chip.mark-label.info { border-color: var(--focus); color: var(--focus); }
   .mark-count { position: absolute; top: -7px; right: -7px; z-index: 3; min-width: 18px; height: 18px; padding: 0 5px; box-sizing: border-box; border-radius: 9px; background: var(--focus); color: var(--surface); font: 700 11px/18px var(--sans); text-align: center; pointer-events: none; }
   .col-head .mark-count { top: 6px; right: 0; }
+  .chip.status.mark-hides { display: none; }
   .chip.removed { border: 1px solid var(--err); color: var(--err); }
   .col-bar { position: absolute; top: 0; height: 4px; z-index: 1; }
   .col-bar.added { background: var(--added); } .col-bar.changed { background: var(--changed); } .col-bar.removed { background: var(--err); }

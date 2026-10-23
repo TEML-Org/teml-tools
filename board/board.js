@@ -349,13 +349,14 @@ export function mountBoard(root, M, opts = {}) {
     if (i > 0) { html += `<div class="divider" style="left:${x}px;height:${H}px"></div>`; head += `<div class="divider" style="left:${x}px;height:${headH}px"></div>`; }
     if (ch) head += `<div class="col-bar ${ch.change}" style="left:${x + 1}px;width:${COL_W - 2}px"></div>`;
     const status = s.status === "InDev" ? "In dev" : s.status;
-    const st = s.status ? `<span class="chip ${["Completed", "InDev", "Declined"].includes(s.status) ? s.status : "other"}">${esc(status)}</span>` : "";
+    const st = s.status ? `<span class="chip status ${["Completed", "InDev", "Declined"].includes(s.status) ? s.status : "other"}">${esc(status)}</span>` : "";
     const nSpecs = s.specs.length ? `${s.specs.length} spec${s.specs.length > 1 ? "s" : ""}` : "";
     const kind = s.kind !== "view" ? "" : todoNames.has(s.view) ? `<span class="viewtag todo">To-do list</span>` : `<span class="viewtag">View</span>`;
     const chg = ch ? `<span class="chip ${ch.change}">${CHIP[ch.change]}</span>` : "";
-    const label = [`${s.kind === "view" ? "View slice" : "Slice"} ${spaced(s.name)}`, marked && (s.existing ? "existing" : "new"), ch && ch.change, status, nSpecs].filter(Boolean).join(", ");
+    const said = status => [`${s.kind === "view" ? "View slice" : "Slice"} ${spaced(s.name)}`, marked && (s.existing ? "existing" : "new"), ch && ch.change, status, nSpecs].filter(Boolean).join(", ");
+    const label = said(status);
     if (s.meta.length) head += `<dl class="slice-meta" style="left:${x + 22}px;top:${HEAD_H - 2}px;width:${COL_W - 44}px">${s.meta.map(m => `<dt>${esc(m.key)}</dt><dd title="${esc(m.value)}">${metaValue(m.value)}</dd>`).join("")}</dl>`;
-    head += `<button type="button" class="col-head${s.status === "Declined" ? " declined" : ""}" data-id="slice:${i}" tabindex="-1" aria-label="${esc(label)}" style="left:${x + 18}px;width:${COL_W - 36}px;height:${HEAD_H}px"><span class="sn">${esc(spaced(s.name))}</span><span class="meta">${kind}${chg}${origin(s)}${st}${nSpecs ? `<span>${nSpecs}</span>` : ""}</span></button>`;
+    head += `<button type="button" class="col-head${s.status === "Declined" ? " declined" : ""}" data-id="slice:${i}" tabindex="-1" aria-label="${esc(label)}"${status ? ` data-label-no-status="${esc(said(""))}"` : ""} style="left:${x + 18}px;width:${COL_W - 36}px;height:${HEAD_H}px"><span class="sn">${esc(spaced(s.name))}</span><span class="meta">${kind}${chg}${origin(s)}${st}${nSpecs ? `<span>${nSpecs}</span>` : ""}</span></button>`;
   });
   notes.forEach(n => {
     const k = n.kind === "automation" ? `${GEAR}${KIND.automation}` : n.kind === "system" ? `${PLUG}${KIND.system}` : n.todo ? `${CHECKS}${KIND.todo}` : n.inferred ? "Command · inferred"
