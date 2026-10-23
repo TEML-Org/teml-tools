@@ -34,7 +34,9 @@
 // Marks, for a page that reviews the model: el.marks = [{ slice, name?, element?, count?, label?, tone?, say? }]
 // puts a count (open comments, say) on a slice's heading or on one of its stickies, chosen by element or by
 // the sticky's name, and a label (a review stage, say) on a heading; tone "good", "bad" or "info" colours the
-// label. A heading's label stands in for the slice's status chip, which it hides while it is there. say is read out with the count ("2 open comments"). Marks stay through redraws; set [] to clear them.
+// label. A heading's label stands in for the slice's status chip, which it hides while it is there.
+// say is read out with the count ("2 open comments"); the badge shows the total of an item's counts.
+// Marks stay through redraws; set [] to clear them.
 // Export: toSVG() returns the board as SVG text; toPNG() resolves to a PNG Blob. The toolbar's
 // SVG and PNG buttons download them. Exports use the light colours whatever the theme.
 // Event: "teml-load", detail { model, problems, changes }, after every load; changes is the
@@ -481,19 +483,24 @@ class TemlBoard extends HTMLElement {
     root.querySelectorAll(".chip.status.mark-hides").forEach(e => e.classList.remove("mark-hides"));
     root.querySelectorAll("[data-plain-label]").forEach(e => { e.setAttribute("aria-label", e.dataset.plainLabel); delete e.dataset.plainLabel; });
     if (!this.#shown) return;
+    // An item may have several marks: its labels and counts are drawn and read out together.
+    const byNode = new Map();
     for (const m of markTargets(this.#shown, this.#marks)) {
       const node = root.querySelector(`.board [data-id="${m.id}"]`);
-      if (!node) continue;
-      let plain = node.dataset.plainLabel ?? node.getAttribute("aria-label");
-      if (m.label) {
-        node.querySelector(".meta")?.insertAdjacentHTML("afterbegin", `<span class="chip mark mark-label${m.tone ? " " + esc(m.tone) : ""}">${esc(m.label)}</span>`);
-        // The label replaces the status chip, on the board and when read out.
-        node.querySelector(".chip.status")?.classList.add("mark-hides");
-        if (node.dataset.status) plain = plain.replace(`, ${node.dataset.status}`, "");
-      }
-      if (m.count) node.insertAdjacentHTML("beforeend", `<span class="mark mark-count" aria-hidden="true">${m.count}</span>`);
-      const said = [m.label, m.count ? `${m.count}${m.say ? " " + m.say : ""}` : ""].filter(Boolean).join(", ");
-      if (said) { node.dataset.plainLabel ??= node.getAttribute("aria-label"); node.setAttribute("aria-label", `${plain}, ${said}`); }
+      if (node) byNode.set(node, [...(byNode.get(node) ?? []), m]);
+    }
+    for (const [node, ms] of byNode) {
+      const labels = ms.filter(m => m.label);
+      for (const m of [...labels].reverse()) node.querySelector(".meta")?.insertAdjacentHTML("afterbegin", `<span class="chip mark mark-label${m.tone ? " " + esc(m.tone) : ""}">${esc(m.label)}</span>`);
+      // A label replaces the status chip, on the board and when read out.
+      if (labels.length) node.querySelector(".chip.status")?.classList.add("mark-hides");
+      const count = ms.reduce((n, m) => n + m.count, 0);
+      if (count) node.insertAdjacentHTML("beforeend", `<span class="mark mark-count" aria-hidden="true">${count}</span>`);
+      const said = ms.flatMap(m => [m.label, m.count ? `${m.count}${m.say ? " " + m.say : ""}` : ""]).filter(Boolean);
+      if (!said.length) continue;
+      node.dataset.plainLabel = node.getAttribute("aria-label");
+      const plain = labels.length ? node.dataset.labelNoStatus ?? node.dataset.plainLabel : node.dataset.plainLabel;
+      node.setAttribute("aria-label", [plain, ...said].join(", "));
     }
   }
 
