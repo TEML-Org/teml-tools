@@ -8,14 +8,13 @@
 //   curl -fsSLO https://tools.teml.org/teml.mjs && node teml.mjs check model.teml.yaml
 import fs from "fs";
 import zlib from "zlib";
-import { mergedText } from "./teml-core.mjs";
+import { mergedText, VERSIONS } from "./teml-core.mjs";
 import { parseFile as parseOrThrow, problemLine as line } from "./files.mjs";
 import { diff as diffModels, toMarkdown } from "./diff.mjs";
 import { toSVG } from "../viewer/board/board.js";
 
 // Set by the bundler to the commit it was built from.
 const BUILD = typeof TEML_BUILD === "string" ? TEML_BUILD : "dev";
-const SPEC = "teml.org/v-alpha-003";
 const VIEWER = "https://tools.teml.org/";
 // Links carry whole models. Two of them must fit in a GitHub comment (65,536 characters).
 const MAX_LINK = 30000;
@@ -93,6 +92,6 @@ const [cmd, ...args] = process.argv.slice(2);
 if (cmd === "check") check(args);
 else if (cmd === "render") render(args);
 else if (cmd === "diff") diff(args);
-else if (cmd === "version" || cmd === "--version") console.log(`teml ${BUILD}, for ${SPEC}`);
+else if (cmd === "version" || cmd === "--version") console.log(`teml ${BUILD}, for ${VERSIONS.join(" and ")}`);
 else if (!cmd || cmd === "help" || cmd === "--help" || cmd === "-h") console.log(USAGE);
 else fail(`unknown command "${cmd}"\n\n${USAGE}`);

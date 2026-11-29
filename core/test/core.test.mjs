@@ -219,3 +219,11 @@ test("a list of triggers (§12.5): each is in the model and has its own element"
   assert.deepEqual(parse("slices:\n  - A:\n      events: [Did]\n").model.slices[0].triggers, []);
   assert.deepEqual(parse("slices:\n  - A:\n      trigger: { screen: S }\n      events: [Did]\n").model.slices[0].triggers, [{ kind: "screen", name: "S" }]);
 });
+
+test("v-beta-001 and v-alpha-003 are both checked; another version is E1 naming the ones supported (§15)", () => {
+  const doc = v => `apiVersion: ${v}\nmetadata: { name: D }\nslices:\n  - A:\n      events: [{ Did: { id: g } }]\n`;
+  for (const v of ["teml.org/v-beta-001", "teml.org/v-alpha-003"]) assert.deepEqual(parse(doc(v)).problems.filter(p => p.level === "error"), [], v);
+  const e = parse(doc("teml.org/v-beta-002")).problems.filter(p => p.level === "error");
+  assert.deepEqual(e.map(p => [p.code, p.message]),
+    [["E1", "unsupported apiVersion teml.org/v-beta-002; supported: teml.org/v-beta-001, teml.org/v-alpha-003"]]);
+});

@@ -65,7 +65,7 @@ test("bad usage exits 2 with a message", () => {
 });
 
 test("version names the TEML version", () => {
-  assert.match(teml("version").stdout, /^teml \S+, for teml\.org\/v-alpha-003\n$/);
+  assert.match(teml("version").stdout, /^teml \S+, for teml\.org\/v-beta-001 and teml\.org\/v-alpha-003\n$/);
 });
 
 // ---- parts (spec §3.2) ----
