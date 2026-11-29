@@ -119,7 +119,8 @@ export function parse(text, { parts = {} } = {}) {
 }
 
 // Where each slice's elements are written, by the model's slice index: [{ el, line, col, end, file? }].
-// el names what the board draws: "slice", then "trig", "cmd", "evt:k" and "view:k" for a change slice,
+// el names what the board draws: "slice", then "trig" (and "trig:k" for each later trigger in a list),
+// "cmd", "evt:k" and "view:k" for a change slice,
 // or "view" and "read:k" for a view slice, with k counted as the model counts them.
 function sourceElements(data, spanAt) {
   const out = [], seq = v => (Array.isArray(v) ? v : []);
@@ -136,7 +137,8 @@ function sourceElements(data, spanAt) {
       let k = 0;
       seq(body.readBy).forEach((r, j) => { if (refKind(r, READERS)) add(`read:${k++}`, "readBy", j); });
     } else if (isMap(body)) {
-      add("trig", "trigger");
+      if (Array.isArray(body.trigger)) body.trigger.forEach((_, k) => add(k ? `trig:${k}` : "trig", "trigger", k));
+      else add("trig", "trigger");
       add("cmd", "command");
       named("events", "evt");
       named("views", "view");
@@ -286,11 +288,20 @@ function check(js, report) {
     if ("readBy" in s) E("E5", [...w, "readBy"], "change slices cannot have this key");
     if ("agg" in s) resolve(s.agg, "aggs", [...w, "agg"]);
     let byAutomation = null;
+    // One trigger, or a list of at least two for a command issued from more than one place (§12.5).
     if (s.trigger !== undefined) {
-      const t = s.trigger, where = [...w, "trigger"], kind = refShape(t, TRIGGERS, where);
-      if (kind === "screen") resolve(t.screen, "screens", [...where, "screen"]);
-      else if (kind === "automation") byAutomation = resolve(t.automation, "automations", [...where, "automation"]) ?? t.automation;
-      else if (kind === "system") resolve(t.system, "systems", [...where, "system"]);
+      const where = [...w, "trigger"], list = Array.isArray(s.trigger), seen = new Set();
+      if (list && s.trigger.length < 2) E("E9", where, "a list of triggers has at least two; write a single trigger as a mapping");
+      (list ? s.trigger : [s.trigger]).forEach((t, k) => {
+        const at = list ? [...where, k] : where, kind = refShape(t, TRIGGERS, at);
+        if (!kind) return;
+        if (seen.has(`${kind}:${t[kind]}`)) E("E9", at, `${t[kind]} is listed more than once`);
+        seen.add(`${kind}:${t[kind]}`);
+        if (kind === "screen") resolve(t.screen, "screens", [...at, "screen"]);
+        else if (kind === "system") resolve(t.system, "systems", [...at, "system"]);
+        else if (!list) byAutomation = resolve(t.automation, "automations", [...at, "automation"]) ?? t.automation;
+        else { E("E9", at, "an automation is always the slice's only trigger"); resolve(t.automation, "automations", [...at, "automation"]); }
+      });
     }
     const ce = s.command === undefined ? [sname, null] : entry(s.command);
     if (!ce) E("E9", [...w, "command"], "expected a command name or CommandName: props");
@@ -412,7 +423,8 @@ function toModel(js, origin = {}) {
     const command = { name: cname, props: cprops, inferred: b.command === undefined };
     const events = named(b.events).map(([n, props]) => ({ name: n, props }));
     const views = named(b.views).map(([n, touched]) => ({ name: n, touched: Array.isArray(touched) ? touched : [] }));
-    return { kind: "change", agg: str(b.agg), trigger: ref(TRIGGERS)(b.trigger), command, events, views, ...common };
+    const triggers = (Array.isArray(b.trigger) ? b.trigger : b.trigger === undefined ? [] : [b.trigger]).map(ref(TRIGGERS)).filter(Boolean);
+    return { kind: "change", agg: str(b.agg), triggers, command, events, views, ...common };
   });
 
   return {

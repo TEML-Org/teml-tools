@@ -24,8 +24,8 @@ test("the wireframes example has no problems", () => {
 
 test("a screen trigger or reader carries its wireframe into the model", () => {
   const M = parse(source).model;
-  assert.deepEqual(slice(M, "CheckIn").trigger, { kind: "screen", name: "FrontDeskConsole", wireframe: "wireframes/check-in.svg" });
-  assert.deepEqual(slice(M, "CheckOut").trigger, { kind: "screen", name: "FrontDeskConsole" });
+  assert.deepEqual(slice(M, "CheckIn").triggers[0], { kind: "screen", name: "FrontDeskConsole", wireframe: "wireframes/check-in.svg" });
+  assert.deepEqual(slice(M, "CheckOut").triggers[0], { kind: "screen", name: "FrontDeskConsole" });
   assert.deepEqual(slice(M, "ShowArrivals").readBy, [{ kind: "screen", name: "FrontDeskConsole", wireframe: "wireframes/arrivals.svg" }]);
   assert.equal(M.screens[0].wireframe, "wireframes/front-desk.svg");
   assert.equal(M.screens[0].file, null);
@@ -55,13 +55,13 @@ test("each screen and slice knows the part it is written in", () => {
   const { model: M, problems } = parse(root, { parts: { "desk/front.teml.yaml": part } });
   assert.deepEqual(problems.filter(p => p.level === "error"), []);
   assert.equal(M.screens[0].file, "desk/front.teml.yaml");
-  const wf = wireframeOf(M, slice(M, "CheckIn"), slice(M, "CheckIn").trigger);
+  const wf = wireframeOf(M, slice(M, "CheckIn"), slice(M, "CheckIn").triggers[0]);
   assert.deepEqual(wf, { path: "wireframes/check-in.svg", file: "desk/front.teml.yaml", own: true });
   assert.equal(assetKey(wf.path, wf.file), "desk/wireframes/check-in.svg");
 });
 
 test("a slice's own wireframe is shown, and otherwise the screen's", () => {
-  const M = parse(source).model, of = n => wireframeOf(M, slice(M, n), slice(M, n).kind === "view" ? slice(M, n).readBy[0] : slice(M, n).trigger);
+  const M = parse(source).model, of = n => wireframeOf(M, slice(M, n), slice(M, n).kind === "view" ? slice(M, n).readBy[0] : slice(M, n).triggers[0]);
   assert.equal(of("CheckIn").path, "wireframes/check-in.svg");
   assert.equal(of("ShowArrivals").path, "wireframes/arrivals.svg");
   assert.deepEqual(of("CheckOut"), { path: "wireframes/front-desk.svg", file: null, own: false });

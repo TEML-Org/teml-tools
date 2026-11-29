@@ -16,7 +16,7 @@ export function boardData(file) {
 const TYPES = { png: "image/png", jpg: "image/jpeg", jpeg: "image/jpeg", gif: "image/gif", svg: "image/svg+xml", webp: "image/webp", avif: "image/avif" };
 export function wireframes(file, parts = {}) {
   const M = parse(fs.readFileSync(file, "utf8"), { parts }).model, out = {};
-  for (const s of M?.slices ?? []) for (const r of s.kind === "view" ? s.readBy : [s.trigger]) {
+  for (const s of M?.slices ?? []) for (const r of s.kind === "view" ? s.readBy : s.triggers) {
     const wf = wireframeOf(M, s, r), key = wf && isImage(wf.path) && assetKey(wf.path, wf.file);
     const type = key && TYPES[key.split(".").pop().toLowerCase()], at = key && path.join(path.dirname(file), key);
     if (type && fs.existsSync(at)) out[key] = `data:${type};base64,${fs.readFileSync(at).toString("base64")}`;

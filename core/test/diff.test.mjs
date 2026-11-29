@@ -115,3 +115,9 @@ test("diff lists meta changes key by key", () => {
   assert.deepEqual(diff(doc("{ Story: A-1, Points: 3, Dev: Ana }"), doc("{ Story: A-1, Points: 5, Due: 2026-11-14 }")).slices[0].details,
     ["meta Points: 3 → 5", "meta Due: 2026-11-14", "meta Dev removed"]);
 });
+
+test("diff names the triggers added to a slice (§12.5)", () => {
+  const doc = t => parse(`slices:\n  - Open:\n      trigger: ${t}\n      events: [Opened]\n`).model;
+  const { slices } = diff(doc("{ screen: Web }"), doc("[{ screen: Web }, { screen: Desk }]"));
+  assert.deepEqual(slices[0].details, ["triggers: screen Web → screen Web, screen Desk"]);
+});

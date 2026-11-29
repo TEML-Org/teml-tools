@@ -469,7 +469,7 @@ class TemlBoard extends HTMLElement {
       thumbs: this.#thumbs, asset: key => this.#asset(key), onSelect: (nid, how) => this.#picked(nid, how), onEr: id => this.showEr(id),
       onInsert: this.hasAttribute("insertable") ? place => this.dispatchEvent(new CustomEvent("teml-insert", { detail: place })) : null });
     // The Wireframes button, once any screen shows a picture (with an epic, any of the whole model's).
-    root.querySelector(".wf-group").hidden = !m.slices.some(s => (s.kind === "view" ? s.readBy : [s.trigger]).some(r => wfPicture(m, s, r)));
+    root.querySelector(".wf-group").hidden = !m.slices.some(s => (s.kind === "view" ? s.readBy : s.triggers).some(r => wfPicture(m, s, r)));
     if (was) this.show(was, { scroll: false });
     this.#er = mountEr(root, m, { onShow: at => this.#fromEr(at), onClose: () => this.focusSelection() });
     if (erWas) this.#er.open(erWas);

@@ -119,7 +119,7 @@ The contract between parsing and drawing. Names are as written in the document; 
   slices: [
     // change slice
     { kind: "change", name, status, existing, meta, description, specs, file,
-      agg, trigger: { kind: "screen" | "automation" | "system", name, wireframe? } | null,   // wireframe: a screen's, in this slice
+      agg, triggers: [{ kind: "screen" | "automation" | "system", name, wireframe? }],   // [] when unspecified; wireframe: a screen's, in this slice
       command: { name, props, inferred },            // inferred: named after the slice
       events: [{ name, props }],
       views:  [{ name, touched: [prop] }] },
