@@ -2,7 +2,7 @@
 
 The same pipeline as the Ezley UIs: **Docker image (static site → nginx) → GHCR → Helm → AKS**.
 Every push to `main`, or a manual run of **Build and Deploy**, builds
-`ghcr.io/mtalcott-perp-comp/teml-tools:sha-<sha>` and runs `helm upgrade --install` into the
+`ghcr.io/teml-org/teml-tools:sha-<sha>` and runs `helm upgrade --install` into the
 **`teml-tools`** namespace. There is one environment; the site is public. Signing in is only for
 reaching private GitHub repositories, through the TEML GitHub App (step 6 below).
 

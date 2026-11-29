@@ -13,7 +13,7 @@ permissions:
 
 env:
   REGISTRY: ghcr.io
-  IMAGE: ghcr.io/mtalcott-perp-comp/teml-tools
+  IMAGE: ghcr.io/teml-org/teml-tools
   NAMESPACE: teml-tools
 
 jobs:
