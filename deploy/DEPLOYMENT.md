@@ -10,7 +10,7 @@ The image runs the tests, then `npm run site`, which writes:
 
 - `/`: the viewer
 - `/teml-board.js`: `<teml-board>` for other pages to embed (CORS open, cached 5 minutes)
-- `/auth/github/`: sign-in with the TEML GitHub App, served by `auth/github-auth.mjs` in the pod's
+- `/auth/github/`: sign-in with the TEML GitHub App, served by `viewer/auth/github-auth.mjs` in the pod's
   second container (`github-auth`, the same image run with `node`), which nginx proxies to
 
 ## One-time setup

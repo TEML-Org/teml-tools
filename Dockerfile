@@ -16,5 +16,5 @@ FROM nginx:alpine
 RUN apk add --no-cache nodejs
 COPY --from=build /app/out/site /usr/share/nginx/html
 COPY deploy/nginx.conf /etc/nginx/conf.d/default.conf
-COPY auth/github-auth.mjs /srv/auth/github-auth.mjs
+COPY viewer/auth/github-auth.mjs /srv/auth/github-auth.mjs
 EXPOSE 8080
