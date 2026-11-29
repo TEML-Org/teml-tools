@@ -1,0 +1,1094 @@
+<!-- SPDX-FileCopyrightText: 2024-2026 Marc Talcott
+     SPDX-License-Identifier: FSL-1.1-ALv2 -->
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>TEML Viewer</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=IBM+Plex+Mono:wght@400;500;600&family=IBM+Plex+Sans+Condensed:wght@500;600;700&family=IBM+Plex+Sans:wght@400;500;600&display=swap">
+<style>
+__CSS__
+  /* Viewer: a bar across the top, then the editor (with its problems) beside the board. */
+  html, body { height: 100%; margin: 0; }
+  .sr-only { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }
+  .app { height: 100%; display: grid; grid-template-rows: auto minmax(0, 1fr); grid-template-columns: minmax(0, 1fr); }
+  .bar { display: flex; flex-wrap: wrap; align-items: center; gap: 10px 16px; padding: 10px 16px; border-bottom: 1px solid var(--line); background: var(--surface); }
+  .brand { display: grid; gap: 0; margin-right: auto; min-width: 0; }
+  .brand b { font: 700 20px/1.1 var(--cond); }
+  .brand small { font: 12px/1.3 var(--mono); color: var(--muted); overflow-wrap: anywhere; }
+  .brand a { color: var(--ink); text-underline-offset: 2px; }
+  .controls { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; }
+  .controls select, .controls .btn { font: 500 14px var(--sans); color: var(--ink); background: var(--page); border: 1px solid var(--line); border-radius: 6px; padding: 6px 10px; cursor: pointer; }
+  .controls .btn:hover, .controls select:hover { border-color: var(--muted); }
+  .controls select:focus-visible, textarea:focus-visible { outline: 2px solid var(--focus); outline-offset: 1px; }
+  #status { font-size: 13px; color: var(--muted); min-height: 1.3em; flex-basis: 100%; }
+  #status:empty { display: none; }
+  #saved.unsaved { color: var(--changed); }
+  #compare { font-size: 13px; flex-basis: 100%; margin: 0; padding: 6px 10px; border-left: 3px solid var(--changed); background: var(--label-bg); border-radius: 4px; }
+  #compare[hidden] { display: none; }
+  #compare select { font: inherit; color: var(--ink); background: var(--page); border: 1px solid var(--line); border-radius: 4px; padding: 1px 4px; margin: 0 2px; }
+  #compare .link { font: inherit; color: var(--ink); background: none; border: 0; padding: 0; text-decoration: underline; text-underline-offset: 2px; cursor: pointer; }
+  #tag-form, .gh-form { display: flex; flex-wrap: wrap; align-items: center; gap: 6px 8px; flex-basis: 100%; margin: -4px 0 0; padding: 6px 10px; font-size: 13px; border-left: 3px solid var(--changed); background: var(--label-bg); border-radius: 4px; }
+  #tag-form .link, .gh-form .link, #status .link { font: inherit; color: var(--ink); background: none; border: 0; padding: 0; text-decoration: underline; text-underline-offset: 2px; cursor: pointer; }
+  #tag-form[hidden], .gh-form[hidden], .gh-form [hidden] { display: none; }
+  #tag-form input, .gh-form input:not([type="checkbox"]) { font: inherit; color: var(--ink); background: var(--page); border: 1px solid var(--line); border-radius: 4px; padding: 2px 6px; width: 16em; }
+  #tag-form button[type="submit"], .gh-form button[type="submit"] { font: 500 13px var(--sans); color: var(--page); background: var(--ink); border: 0; border-radius: 4px; padding: 3px 10px; cursor: pointer; }
+  .gh-form { margin: 0; border-left-color: var(--focus); min-width: 0; max-width: 100%; box-sizing: border-box; }
+  .gh-form #gh-url, #start-words { width: min(28em, 100%); }
+  .gh-browse { display: flex; flex-wrap: wrap; align-items: center; gap: 6px 8px; flex-basis: 100%; min-width: 0; max-width: 100%; }
+  .gh-browse[hidden] { display: none; }
+  .gh-browse select { font: inherit; color: var(--ink); background: var(--page); border: 1px solid var(--line); border-radius: 4px; padding: 2px 4px; min-width: 0; max-width: min(100%, 24em); flex: 0 1 auto; text-overflow: ellipsis; }
+  .gh-form label:has(input[type="checkbox"]) { display: inline-flex; align-items: center; gap: 4px; }
+  .gh-form small { flex-basis: 100%; color: var(--muted); }
+  .gh-form .gh-signin { font: 500 13px var(--sans); color: var(--ink); background: var(--page); border: 1px solid var(--line); border-radius: 4px; padding: 2px 10px; cursor: pointer; }
+  .gh-app { display: inline-flex; flex-wrap: wrap; align-items: center; gap: 6px 8px; }
+  .gh-app:empty, .gh-app:not(:has(> :not([hidden]))) { display: none; }
+  .gh-form a, #status a { color: var(--ink); text-underline-offset: 2px; }
+  #tag-form input:focus-visible, #tag-form button:focus-visible, #compare .link:focus-visible, .gh-form input:focus-visible, .gh-form button:focus-visible { outline: 2px solid var(--focus); outline-offset: 1px; }
+
+  .main { display: grid; grid-template-columns: minmax(240px, var(--source-w, 38%)) auto minmax(0, 1fr); min-height: 0; }
+  .editor { display: grid; grid-template-rows: minmax(0, 1fr) auto; min-height: 0; border-right: 1px solid var(--line); background: var(--surface); }
+  .code { display: grid; grid-template-columns: auto minmax(0, 1fr); min-height: 0; }
+  .code pre, .code textarea { margin: 0; font: 13px/20px var(--mono); padding: 12px 0; tab-size: 2; }
+  #gutter { overflow: hidden; padding-inline: 12px 8px; text-align: right; color: var(--muted); background: var(--label-bg); border-right: 1px solid var(--line); user-select: none; font-variant-numeric: tabular-nums; }
+  #gutter .bad { color: var(--err); font-weight: 600; }
+  #gutter .warn { color: var(--ink); }
+  textarea { resize: none; border: 0; padding-inline: 12px; background: var(--surface); color: var(--ink); white-space: pre; overflow: auto; min-width: 0; }
+  /* Syntax colours: the coloured copy (#hl) is drawn under the textarea, whose own text is transparent,
+     so typing, selecting, undo and screen readers stay the browser's own. */
+  .stack { position: relative; display: grid; min-width: 0; min-height: 0; overflow: hidden; }
+  .stack textarea { position: relative; padding-inline: 12px; background: transparent; color: transparent; caret-color: var(--ink); }
+  .stack textarea::selection { color: transparent; background: color-mix(in srgb, var(--focus) 30%, transparent); }
+  #hl { position: absolute; inset: 0; overflow: hidden; padding-inline: 12px; padding-bottom: 48px; white-space: pre; color: var(--ink); background: var(--surface); pointer-events: none; }
+  :root { --hl-kw: #6f42c1; --hl-type: #0b6e78; --hl-str: #116329; --hl-num: #953800; --hl-tint: 45%; }
+  @media (prefers-color-scheme: dark) { :root:not([data-theme="light"]) { --hl-kw: #c4a7ff; --hl-type: #66d9e8; --hl-str: #7ee787; --hl-num: #ffa657; --hl-tint: 30%; } }
+  :root[data-theme="dark"] { --hl-kw: #c4a7ff; --hl-type: #66d9e8; --hl-str: #7ee787; --hl-num: #ffa657; --hl-tint: 30%; }
+  #hl .cmt, #hl .p { color: var(--muted); }
+  #hl .kw { color: var(--hl-kw); }
+  #hl .type { color: var(--hl-type); }
+  #hl .str { color: var(--hl-str); }
+  #hl .num, #hl .lit { color: var(--hl-num); }
+  /* Element names are tinted like their stickies on the board. */
+  #hl .n { border-radius: 3px; background: color-mix(in srgb, var(--c, transparent) var(--hl-tint), transparent); }
+  #hl .n-cmd { --c: var(--cmd); } #hl .n-evt { --c: var(--evt); } #hl .n-view { --c: var(--view); } #hl .n-todo { --c: var(--todo); }
+  #hl .n-screen { --c: var(--screen-edge); } #hl .n-auto { --c: var(--automation); } #hl .n-sys { --c: var(--sys-edge); }
+  #hl .n-agg, #hl .n-actor, #hl .n-type { font-weight: 500; }
+  #hl .n-slice { font-weight: 600; }
+  /* The lines of what the board has selected, banded behind the text. */
+  #here { position: absolute; left: 0; right: 0; pointer-events: none; background: color-mix(in srgb, var(--hot) 13%, transparent); box-shadow: inset 3px 0 var(--hot); }
+  .nav { display: inline-flex; border: 1px solid var(--line); border-radius: 6px; overflow: hidden; }
+  .controls .nav .btn { border: 0; border-radius: 0; padding: 6px 10px; line-height: 1; }
+  .controls .nav .btn + .btn { border-left: 1px solid var(--line); }
+  .controls .nav .btn:disabled { color: var(--muted); cursor: default; opacity: .6; }
+  .controls .btn:focus-visible { outline: 2px solid var(--focus); outline-offset: 1px; }
+  .problems { border-top: 1px solid var(--line); max-height: min(34vh, 280px); overflow: auto; }
+  .problems h2 { font: 600 11px/1 var(--sans); text-transform: uppercase; letter-spacing: 0.07em; color: var(--muted); margin: 0; padding: 12px 12px 8px; display: flex; gap: 8px; align-items: baseline; }
+  .problems h2 span { text-transform: none; letter-spacing: 0; font-size: 13px; color: var(--ink); }
+  .problems h2 .err { color: var(--err); }
+  .problems ul { list-style: none; margin: 0; padding: 0 0 8px; }
+  .problems button { all: unset; box-sizing: border-box; width: 100%; cursor: pointer; display: grid; grid-template-columns: 7ch 3ch minmax(0, 1fr); gap: 10px; padding: 4px 12px; font-size: 13px; line-height: 1.45; }
+  .problems button:hover { background: var(--label-bg); }
+  .problems button:focus-visible { outline: 2px solid var(--focus); outline-offset: -2px; }
+  .problems .ln { font-family: var(--mono); color: var(--muted); font-variant-numeric: tabular-nums; }
+  .problems .code-id { font: 600 12px/1.6 var(--mono); color: var(--err); }
+  .problems .warning .code-id { color: var(--muted); }
+  .problems .where { font-family: var(--mono); color: var(--muted); }
+  .problems .file { font-family: var(--mono); color: var(--ink); }
+  .problems .in-part button { cursor: default; }
+  .board-pane { overflow: hidden; padding: 16px; min-width: 0; background: var(--page); }
+  /* The board above, its details below; the bar between them resizes the details (split). */
+  #board { height: 100%; }
+  /* The source can be hidden to give the board the whole width; a slim rail brings it back. */
+  .main.collapsed { grid-template-columns: auto minmax(0, 1fr); }
+  .main.collapsed .editor, .main.collapsed .vsplit { display: none; }
+  /* The bar between the source and the board sets the source's width. */
+  .vsplit { position: relative; width: 8px; margin-left: -4px; margin-right: -4px; z-index: 1; cursor: col-resize; touch-action: none; display: grid; place-items: center; }
+  .vsplit::before { content: ""; width: 4px; height: 56px; border-radius: 2px; background: var(--arrow); opacity: .6; }
+  .vsplit:hover::before, .vsplit.dragging::before { background: var(--ink); opacity: 1; }
+  .vsplit:focus-visible { outline: 2px solid var(--focus); outline-offset: -2px; }
+  .vsplit:focus-visible::before { background: var(--focus); opacity: 1; }
+  body.resizing { cursor: col-resize; user-select: none; }
+  .rail { display: none; }
+  .main.collapsed .rail { all: unset; box-sizing: border-box; display: flex; flex-direction: column; align-items: center; gap: 10px; width: 36px; padding: 12px 0; cursor: pointer; border-right: 1px solid var(--line); background: var(--surface); color: var(--muted); font: 600 11px/1 var(--sans); text-transform: uppercase; letter-spacing: 0.07em; }
+  .rail:hover { color: var(--ink); background: var(--label-bg); }
+  .rail:focus-visible { outline: 2px solid var(--focus); outline-offset: -2px; }
+  .rail .label { writing-mode: vertical-rl; }
+  .rail .label .err { color: var(--err); }
+  .rail svg { flex: none; }
+
+  body.dragging .app::after { content: "Drop a TEML file to open it"; position: fixed; inset: 12px; display: grid; place-items: center; border: 2px dashed var(--focus); border-radius: 12px; background: color-mix(in srgb, var(--page) 85%, transparent); font: 600 20px var(--cond); color: var(--ink); z-index: 10; pointer-events: none; }
+
+  @media (max-width: 860px) {
+    html, body, .app { height: auto; }
+    .main { grid-template-columns: minmax(0, 1fr); }
+    .editor { height: 65vh; border-right: 0; border-bottom: 1px solid var(--line); }
+    .board-pane { overflow: visible; }
+    #board { height: 90vh; }
+    .main.collapsed { grid-template-columns: minmax(0, 1fr); }
+    .vsplit { display: none; }
+    .main.collapsed .rail { width: auto; flex-direction: row; justify-content: center; padding: 10px; border-right: 0; border-bottom: 1px solid var(--line); }
+    .main.collapsed .rail .label { writing-mode: horizontal-tb; }
+  }
+</style>
+<script>
+__JS__
+</script>
+<script>
+__HIGHLIGHT__
+</script>
+
+<div class="app">
+  <header class="bar">
+    <div class="brand"><b>TEML Viewer</b><small><span id="docname">teml.org/v-alpha-003</span><span id="saved"></span> · <a href="https://teml.org/">About TEML</a></small></div>
+    <div class="controls">
+      <span class="nav" role="group" aria-label="Go back or forward"><button type="button" class="btn" id="back" aria-label="Back" title="Back to where you were (Ctrl+O)" disabled>←</button><button type="button" class="btn" id="forward" aria-label="Forward" title="Forward again (Ctrl+I)" disabled>→</button></span>
+      <button type="button" class="btn" id="toggle-source" aria-controls="editor" aria-expanded="true">Hide source</button>
+      <label class="sr-only" for="examples">Load an example</label>
+      <button type="button" class="btn" id="start-open" aria-controls="start-form" aria-expanded="false" title="Add a slice from one sentence">Start a slice…</button>
+      <select id="examples"><option value="">Examples…</option></select>
+      <button type="button" class="btn" id="open">Open file…</button>
+      <button type="button" class="btn" id="open-gh" aria-controls="gh-form" aria-expanded="false">Open from GitHub…</button>
+      <button type="button" class="btn" id="save" title="Save the source to a file (Ctrl+S or ⌘S)">Save</button>
+      <input type="file" id="file" accept=".yaml,.yml,.teml,text/yaml,text/plain,image/*" multiple hidden>
+      <button type="button" class="btn" id="compare-file" title="Mark what changed since an earlier version of this model">Compare with file…</button>
+      <input type="file" id="base-file" accept=".yaml,.yml,.teml,text/yaml,text/plain" hidden>
+      <button type="button" class="btn" id="share">Copy share link</button>
+    </div>
+    <p id="status" role="status"></p>
+    <p id="compare" hidden><span id="compare-text"></span> <label class="sr-only" for="other-when">The other version comes</label><select id="other-when"><option value="before">Other is before yours</option><option value="after">Other is after yours</option></select> <span id="compare-counts"></span> <button type="button" class="link" id="tag-open" hidden aria-controls="tag-form" aria-expanded="false"></button> <button type="button" class="link" id="stop-compare">Stop comparing</button></p>
+    <form id="tag-form" hidden><label for="tag-epic">Epic for <span id="tag-what"></span></label> <input id="tag-epic" list="tag-epics" autocomplete="off" required placeholder="Epic name, such as Dealer offers"><datalist id="tag-epics"></datalist> <button type="submit" id="tag-go">Tag</button> <button type="button" class="link" id="tag-cancel">Cancel</button></form>
+    <form id="start-form" class="gh-form" hidden>
+      <label for="start-words">What would you like to start with<span id="start-where"></span>?</label> <input id="start-words" required autocomplete="off" placeholder="Customer places an order">
+      <button type="submit">Add slice</button> <button type="button" class="link" id="start-cancel">Cancel</button>
+      <small>A sentence, a command such as Place order, or an event such as Order placed. The other pieces are filled in as suggestions you can rename or delete.</small>
+    </form>
+    <form id="gh-form" class="gh-form" hidden>
+      <label for="gh-url">GitHub file</label> <input id="gh-url" type="url" required placeholder="https://github.com/owner/repo/blob/main/model.teml.yaml">
+      <span class="gh-app"><button type="button" class="gh-signin" hidden>Sign in with GitHub</button> <button type="button" class="link gh-use-token" hidden>Use a token instead</button><span class="gh-who" hidden>Signed in to GitHub as <b class="gh-login"></b></span> <button type="button" class="link gh-signout" hidden>Sign out</button></span>
+      <span class="gh-token"><label for="gh-token">Token</label> <input id="gh-token" type="password" autocomplete="off" placeholder="github_pat_…"> <label><input type="checkbox" class="gh-remember"> Remember in this browser</label></span>
+      <button type="submit">Open</button> <button type="button" class="link gh-forget" hidden>Forget token</button> <button type="button" class="link" id="gh-cancel">Cancel</button>
+      <span class="gh-browse" hidden><span>Or choose:</span>
+        <label class="sr-only" for="gh-repo">Repository</label><select id="gh-repo"><option value="">Repository…</option></select>
+        <label class="sr-only" for="gh-branch">Branch</label><select id="gh-branch" disabled><option value="">Branch…</option></select>
+        <label class="sr-only" for="gh-path">Model file</label><select id="gh-path" disabled><option value="">Model file…</option></select>
+        <button type="button" class="link gh-more-repos" hidden>Repository not listed?</button></span>
+      <small class="gh-help gh-help-app" hidden>Paste the file's link from GitHub, or sign in and choose it. In a private repository, TEML can reach only the repositories you choose for it on GitHub. The model goes only to GitHub (api.github.com).</small>
+      <small class="gh-help gh-help-token">Paste the file's link from GitHub, or paste a token and choose it. A private repository needs a <a href="https://github.com/settings/personal-access-tokens/new" target="_blank" rel="noopener">fine-grained token</a> with read and write access to its Contents. The token stays in this browser and is sent only to GitHub (api.github.com), as is the model.</small>
+    </form>
+    <form id="commit-form" class="gh-form" hidden>
+      <span>Commit <b id="commit-file"></b> to</span> <label class="sr-only" for="commit-branch">Branch</label><input id="commit-branch" required autocomplete="off" spellcheck="false" placeholder="branch">
+      <label class="sr-only" for="commit-msg">Commit message</label><input id="commit-msg" required autocomplete="off" placeholder="Commit message">
+      <span class="gh-app"><button type="button" class="gh-signin" hidden>Sign in with GitHub</button> <button type="button" class="link gh-use-token" hidden>Use a token instead</button><span class="gh-who" hidden>Signed in to GitHub as <b class="gh-login"></b></span> <button type="button" class="link gh-signout" hidden>Sign out</button></span>
+      <span class="gh-token"><label for="commit-token">Token</label> <input id="commit-token" type="password" autocomplete="off" placeholder="github_pat_…"> <label><input type="checkbox" class="gh-remember"> Remember in this browser</label></span>
+      <button type="submit">Commit</button> <button type="button" class="link" id="commit-file-instead">Save to a file instead</button> <button type="button" class="link" id="commit-cancel">Cancel</button>
+      <small>A branch that doesn't exist yet is made from the one the file was opened from, and you can open a pull request for it on GitHub.</small>
+    </form>
+  </header>
+  <main class="main" id="main">
+    <button type="button" class="rail" id="rail" aria-controls="editor" title="Show the TEML source"><svg width="12" height="12" viewBox="0 0 16 16" aria-hidden="true"><path fill="currentColor" d="M5.5 2.5l6 5.5-6 5.5-1.1-1.2L9.1 8 4.4 3.7z"/></svg><span class="label">Show source<span id="rail-count"></span></span></button>
+    <section class="editor" id="editor" aria-label="TEML source">
+      <div class="code">
+        <pre id="gutter" aria-hidden="true">1</pre>
+        <label class="sr-only" for="src">TEML source</label>
+        <div class="stack">
+          <pre id="hl" aria-hidden="true"></pre>
+          <div id="here" hidden></div>
+          <textarea id="src" spellcheck="false" autocapitalize="off" autocomplete="off" wrap="off"></textarea>
+        </div>
+      </div>
+      <section class="problems" aria-labelledby="problems-h">
+        <h2 id="problems-h">Problems <span id="summary"></span></h2>
+        <ul id="problems"></ul>
+      </section>
+    </section>
+    <div class="vsplit" id="vsplit" role="separator" aria-orientation="vertical" aria-controls="editor" aria-label="Resize the source" aria-valuemin="20" aria-valuemax="70" tabindex="0"></div>
+    <section class="board-pane" aria-label="Board">
+      <teml-board id="board" hide-problems split="30" insertable></teml-board>
+    </section>
+  </main>
+</div>
+
+<script>
+const D = __DATA__;
+const $ = id => document.getElementById(id);
+const src = $("src"), gutter = $("gutter"), board = $("board"), list = $("problems"), summary = $("summary"), status = $("status"), examples = $("examples");
+const esc = s => String(s).replace(/[&<>"]/g, c => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;" })[c]);
+const hl = $("hl");
+let kinds = new Map(), marks = new Map(), modified = false, timer = 0, baseText = null, baseName = "";
+
+D.examples.forEach(e => examples.add(new Option(e.title, e.key)));
+const say = text => { status.textContent = text; };
+
+// ---- the editor: line numbers that scroll with the text, marked where there are problems,
+// and the text in colour, element names tinted like their stickies (highlight.mjs) ----
+function drawGutter() {
+  hl.innerHTML = TemlHighlight.highlight(src.value, kinds) + "\n";
+  const n = src.value.split("\n").length;
+  let html = "";
+  for (let i = 1; i <= n; i++) html += marks.has(i) ? `<span class="${marks.get(i)}">${i}</span>\n` : i + "\n";
+  gutter.innerHTML = html;
+  syncScroll();
+}
+function syncScroll() { gutter.scrollTop = hl.scrollTop = src.scrollTop; hl.scrollLeft = src.scrollLeft; drawBand(); }
+src.addEventListener("scroll", syncScroll);
+src.addEventListener("input", () => {
+  setModified(true);
+  drawGutter();
+  clearTimeout(timer);
+  timer = setTimeout(() => { draw(); saveDraft(); }, 250);
+});
+
+// The board keeps its last good drawing when the YAML stops parsing.
+function draw() { board.source = src.value; }
+
+board.addEventListener("teml-load", e => {
+  const { model, problems } = e.detail;
+  if (model) kinds = TemlHighlight.names(model);
+  marks = new Map();
+  for (const p of problems) if (p.line && !p.file && marks.get(p.line) !== "bad") marks.set(p.line, p.level === "error" ? "bad" : "warn");
+  drawGutter();
+  const n = l => problems.filter(p => p.level === l).length, errors = n("error"), warnings = n("warning");
+  const count = (c, w) => c ? `${c} ${w}${c > 1 ? "s" : ""}` : "";
+  const yamlBroken = problems.some(p => p.code === "YAML");
+  summary.className = errors ? "err" : "";
+  $("rail-count").innerHTML = errors ? ` · <span class="err">${count(errors, "error")}</span>` : warnings ? ` · ${count(warnings, "warning")}` : "";
+  summary.textContent = (problems.length ? [count(errors, "error"), count(warnings, "warning")].filter(Boolean).join(", ") : "none")
+    + (yamlBroken && model ? " · the board shows the last version that parsed" : "");
+  // A problem in a part names its file; the editor shows only the root, so it has nowhere to jump.
+  list.innerHTML = problems.map((p, i) => `<li class="${p.level}${p.file ? " in-part" : ""}"><button type="button" data-i="${i}"${p.file ? ` title="In ${esc(p.file)}. The editor shows only the root file."` : ""}><span class="ln">${p.line && !p.file ? "line " + p.line : ""}</span>`
+    + `<span class="code-id">${esc(p.code)}</span><span>${p.file ? `<span class="file">${esc(p.file)}:${p.line}</span> ` : ""}${esc(p.message)}${p.where ? ` <span class="where">${esc(p.where)}</span>` : ""}</span></button></li>`).join("");
+  list.onclick = ev => { const b = ev.target.closest("button"); const p = b && problems[+b.dataset.i]; if (p?.line && !p.file) jump(p.line, p.col ?? 1); };
+  // Lines move as the text is edited: follow the cursor while typing, else find the selection again.
+  if (document.activeElement === src) fromCaret(null); else follow(board.selection);
+  // A newly opened model starts the jump list where the board starts.
+  if (!jumps.length) record(board.selection, "push");
+  if (model?.metadata?.name) $("docname").textContent = `${model.metadata.name} · ${model.apiVersion ?? "sketch"}`;
+  showChanges(e.detail.changes);
+});
+
+// ---- comparing Yours (the editor's model) with Other (a chosen file, or a link's &b=) ----
+// Other may come before or after Yours; the counts are what the later of the two does.
+let shown = null;
+function showChanges(changes) {
+  shown = changes;
+  $("compare").hidden = !changes;
+  if (!changes) { toTag = []; closeTag(); return; }
+  const after = board.baseAfter, name = (who, f) => f ? `${who} (${f})` : who;
+  $("compare-text").textContent = `Comparing ${name("Yours", fileName)} with ${name("Other", baseName)}.`;
+  $("other-when").value = after ? "after" : "before";
+  const by = c => changes.slices.filter(s => s.change === c);
+  const added = by("added").map(s => s.name), changed = by("changed").length, removed = by("removed").map(s => s.name);
+  // The later version's new slices are on the board when it is Yours; when it is Other, they are named.
+  const adds = added.length && (after ? `adds ${added.length} (${added.join(", ")})` : `adds ${added.length}`);
+  const parts = [adds, changed && `changes ${changed}`, removed.length && `removes ${removed.length} (${removed.join(", ")})`].filter(Boolean);
+  const list = parts.length > 1 ? `${parts.slice(0, -1).join(", ")} and ${parts.at(-1)}` : parts[0];
+  const other = changes.sections.length || changes.reordered ? "Other sections or the slice order changed too." : "";
+  const said = list ? `${after ? "Other" : "Yours"} ${list}.` : other ? "" : "No changes.";
+  $("compare-counts").textContent = [said, other].filter(Boolean).join(" ");
+  // When yours is the later version, the slices it adds and changes are the request: they can be tagged as an epic.
+  toTag = after ? [] : changes.slices.filter(s => s.change === "added" || s.change === "changed").map(s => s.name);
+  $("tag-open").hidden = !toTag.length;
+  $("tag-open").textContent = `Tag ${toTag.length === 1 ? "this slice" : `these ${toTag.length} slices`} with an epic…`;
+  if (!toTag.length) closeTag();
+}
+
+// ---- tagging the slices a comparison found with an epic (meta: { Epic: … }, epics.mjs) ----
+let toTag = [];
+function closeTag() { $("tag-form").hidden = true; $("tag-open").setAttribute("aria-expanded", "false"); }
+$("tag-open").addEventListener("click", () => {
+  const form = $("tag-form");
+  if (!form.hidden) return closeTag();
+  form.hidden = false;
+  $("tag-open").setAttribute("aria-expanded", "true");
+  $("tag-what").textContent = `the ${toTag.length === 1 ? "slice" : `${toTag.length} slices`} yours adds or changes`;
+  const known = new Set((board.model?.slices ?? []).flatMap(s => s.meta.filter(m => m.key.toLowerCase() === "epic").map(m => m.value)));
+  $("tag-epics").innerHTML = [...known].map(e => `<option value="${esc(e)}"></option>`).join("");
+  $("tag-epic").focus();
+});
+$("tag-cancel").addEventListener("click", closeTag);
+$("tag-form").addEventListener("submit", e => {
+  e.preventDefault();
+  const epic = $("tag-epic").value.trim();
+  if (!epic) return;
+  const r = board.tagEpic(toTag, epic);
+  closeTag();
+  const skipped = r.skipped.length ? ` Not tagged: ${r.skipped.join(", ")}, which ${r.skipped.length > 1 ? "are" : "is"} in a part file or not written as a mapping.` : "";
+  if (!r.tagged.length) return say(`Nothing was tagged.${skipped}`);
+  replaceSource(r.text);
+  board.epic = epic;
+  say(`Tagged ${r.tagged.length} slice${r.tagged.length > 1 ? "s" : ""} with Epic: ${epic}, and the board shows that epic (choose All slices in its Epic list to see everything). Ctrl+Z or ⌘Z in the editor undoes the tagging.${skipped}`);
+});
+// ---- starting a slice from one sentence (start-slice.mjs): added at the end, then selected ----
+const spaced = n => n.replace(/([a-z0-9])([A-Z])/g, "$1 $2");
+// Where the next slice goes: null for the end, or { after: name } or { before: name } from the board.
+let startPlace = null;
+function closeStart() { $("start-form").hidden = true; $("start-open").setAttribute("aria-expanded", "false"); }
+function openStart(place) {
+  closeGhForms();
+  startPlace = place;
+  const at = place && (place.after ?? place.before);
+  $("start-where").textContent = at ? ` ${place.after ? "after" : "before"} ${spaced(at)}` : "";
+  $("start-form").hidden = false;
+  $("start-open").setAttribute("aria-expanded", "true");
+  $("start-words").focus();
+}
+$("start-open").addEventListener("click", () => $("start-form").hidden || startPlace ? openStart(null) : closeStart());
+board.addEventListener("teml-insert", e => openStart(e.detail));
+$("start-cancel").addEventListener("click", () => { closeStart(); startPlace = null; });
+$("start-words").addEventListener("keydown", e => { if (e.key === "Escape") { closeStart(); startPlace = null; board.focusSelection(); } });
+$("start-form").addEventListener("submit", e => {
+  e.preventDefault();
+  const words = $("start-words").value;
+  const place = startPlace, r = board.startSlice(words, place);
+  if (r.error) return say(r.error);
+  const { plan } = r;
+  replaceSource(r.text);
+  closeStart();
+  startPlace = null;
+  $("start-words").value = "";
+  // The slice's lines selected in the editor, which selects it on the board.
+  const head = r.text.indexOf(`- ${plan.name}:`, r.from);
+  const line = at => r.text.slice(0, at).split("\n").length;
+  showText({ line: line(head), col: 1, end: line(r.to) }, true);
+  src.setSelectionRange(r.text.lastIndexOf("\n", head) + 1, r.to);
+  fromCaret("push");
+  const who = plan.trigger?.automation ? `, run by the automation ${spaced(plan.trigger.automation)}`
+    : plan.screen?.isNew ? `, and a new screen, ${spaced(plan.screen.name)}, for ${plan.actorIsNew ? "a new actor, " : ""}${spaced(plan.screen.actor)}`
+    : plan.screen ? `, on ${spaced(plan.screen.actor)}'s screen ${spaced(plan.screen.name)}` : "";
+  const where = place ? ` ${place.after ? "after" : "before"} ${spaced(place.after ?? place.before)}` : "";
+  say(`Added ${spaced(plan.name)}${where}: the command ${spaced(plan.command)} and the event ${spaced(plan.event)}${who}. These are suggestions: rename or delete anything that doesn't fit.${/^apiVersion:/m.test(r.text) ? " This model is compliant, so Problems lists what the new slice still needs, such as its data." : ""} Ctrl+Z or ⌘Z in the editor undoes it.`);
+});
+// Replaces the editor's text as one edit that its undo can take back, then redraws at once.
+function replaceSource(text) {
+  const top = src.scrollTop;
+  src.focus({ preventScroll: true });
+  src.select();
+  if (!document.execCommand("insertText", false, text)) { src.value = text; src.dispatchEvent(new Event("input")); }
+  src.setSelectionRange(0, 0);
+  src.scrollTop = top;
+  syncScroll();
+  clearTimeout(timer);
+  draw();
+  saveDraft();
+}
+function compareWith(text, name = "", after = false) { baseText = text; baseName = name; board.baseAfter = after; board.base = text; }
+$("other-when").addEventListener("change", e => { board.baseAfter = e.target.value === "after"; });
+$("compare-file").addEventListener("click", () => $("base-file").click());
+$("base-file").addEventListener("change", async e => {
+  const f = e.target.files[0];
+  e.target.value = "";
+  if (!f) return;
+  try { compareWith(await f.text(), f.name); say(`Comparing yours with ${f.name}. If ${f.name} comes after yours, choose "Other is after yours".`); }
+  catch { say(`Couldn't read ${f.name}.`); }
+});
+$("stop-compare").addEventListener("click", () => compareWith(null));
+
+// ---- hiding the source, so the board gets the whole width; the choice is remembered ----
+function showSource(show, remember = true) {
+  $("main").classList.toggle("collapsed", !show);
+  $("toggle-source").textContent = show ? "Hide source" : "Show source";
+  $("toggle-source").setAttribute("aria-expanded", show);
+  if (remember) try { localStorage.setItem("teml-viewer-source", show ? "shown" : "hidden"); } catch { /* not remembered */ }
+}
+$("toggle-source").addEventListener("click", () => showSource($("main").classList.contains("collapsed")));
+$("rail").addEventListener("click", () => { showSource(true); src.focus({ preventScroll: true }); });
+try { if (localStorage.getItem("teml-viewer-source") === "hidden") showSource(false, false); } catch { /* shown */ }
+
+// The source's width: drag the bar beside it, or focus it and use the arrow keys, Home and End.
+const vsplit = $("vsplit");
+let sourceW = 38;
+function sourceWidth(pct, remember) {
+  sourceW = Math.round(Math.min(70, Math.max(20, pct)));
+  $("main").style.setProperty("--source-w", sourceW + "%");
+  vsplit.setAttribute("aria-valuenow", sourceW);
+  vsplit.setAttribute("aria-valuetext", `The source takes ${sourceW}% of the width`);
+  if (remember) try { localStorage.setItem("teml-viewer-source-width", sourceW); } catch { /* not remembered */ }
+}
+vsplit.addEventListener("pointerdown", e => { e.preventDefault(); vsplit.setPointerCapture(e.pointerId); vsplit.classList.add("dragging"); document.body.classList.add("resizing"); });
+vsplit.addEventListener("pointermove", e => {
+  if (!vsplit.hasPointerCapture(e.pointerId)) return;
+  const r = $("main").getBoundingClientRect();
+  sourceWidth((e.clientX - r.left) / r.width * 100, false);
+});
+vsplit.addEventListener("lostpointercapture", () => { vsplit.classList.remove("dragging"); document.body.classList.remove("resizing"); sourceWidth(sourceW, true); });
+vsplit.addEventListener("keydown", e => {
+  const to = { ArrowLeft: sourceW - 5, ArrowRight: sourceW + 5, Home: 20, End: 70 }[e.key];
+  if (to === undefined) return;
+  e.preventDefault();
+  sourceWidth(to, true);
+});
+try { sourceWidth(Number.parseFloat(localStorage.getItem("teml-viewer-source-width")) || 38, false); } catch { sourceWidth(38, false); }
+
+// The details' height, as last dragged, and whether they are hidden.
+try {
+  const h = localStorage.getItem("teml-viewer-detail");
+  if (h) board.setAttribute("split", h);
+  if (localStorage.getItem("teml-viewer-details") === "hidden") board.setAttribute("hide-details", "");
+} catch { /* 30%, shown */ }
+board.addEventListener("teml-split", e => {
+  try { localStorage.setItem("teml-viewer-detail", e.detail.size); localStorage.setItem("teml-viewer-details", e.detail.hidden ? "hidden" : "shown"); } catch { /* not remembered */ }
+});
+
+function jump(line, col) {
+  showSource(true);
+  const lines = src.value.split("\n");
+  const at = lines.slice(0, line - 1).reduce((a, l) => a + l.length + 1, 0) + Math.max(0, col - 1);
+  src.focus({ preventScroll: true });
+  src.setSelectionRange(at, at);
+  src.scrollTop = Math.max(0, (line - 1) * 20 - src.clientHeight / 3);
+  syncScroll();
+  if (matchMedia("(max-width: 860px)").matches) src.scrollIntoView({ block: "nearest" });
+  fromCaret("push");
+}
+
+// ---- following: the board and the editor show the same element. Selecting a sticky moves the
+// editor's cursor to its text and bands its lines; moving the cursor selects the sticky. ----
+const here = $("here"), LINE = 20, PAD = 12;
+let following = null, band = null;
+const same = (a, b) => !!a && !!b && a.slice === b.slice && a.index === b.index && a.element === b.element;
+function drawBand() {
+  here.hidden = !band;
+  if (!band) return;
+  here.style.top = `${PAD + (band.line - 1) * LINE - src.scrollTop}px`;
+  here.style.height = `${(band.end - band.line + 1) * LINE}px`;
+}
+// Puts the cursor at an element's text and scrolls it into view, without taking the focus unless asked.
+function showText(at, focus) {
+  const lines = src.value.split("\n");
+  const off = lines.slice(0, at.line - 1).reduce((a, l) => a + l.length + 1, 0) + Math.max(0, (at.col ?? 1) - 1);
+  if (focus) { showSource(true); src.focus({ preventScroll: true }); }
+  const top = src.scrollTop;
+  src.setSelectionRange(off, off);
+  src.scrollTop = top;
+  const from = (at.line - 1) * LINE, to = at.end * LINE + PAD * 2;
+  if (from < src.scrollTop || to > src.scrollTop + src.clientHeight)
+    src.scrollTop = Math.max(0, to - from > src.clientHeight ? from - PAD : from - src.clientHeight / 3);
+  syncScroll();
+}
+// The board's selection, shown in the editor as a band (and with the cursor there, when move is set).
+function follow(sel, move = false) {
+  following = sel ?? null;
+  const at = sel && board.locate(sel);
+  band = at && !at.file ? at : null;
+  if (band && move) showText(at, false);
+  drawBand();
+  return at;
+}
+board.addEventListener("teml-select", e => {
+  const { how, at: _, ...sel } = e.detail;
+  const at = follow(sel, true);
+  if (how === "edit") { if (at && !at.file) showText(at, true); }
+  else record(sel, how === "move" ? "replace" : "push");
+  if (at?.file && how !== "move") say(`${sel.slice} is written in ${at.file}, line ${at.line}. The editor shows only the root file.`);
+});
+// The cursor's line selects what is written there; between slices, the board keeps its selection.
+function fromCaret(how) {
+  const sel = board.at(src.value.slice(0, src.selectionStart).split("\n").length);
+  if (!sel) return;
+  if (!same(sel, following)) board.show(sel);
+  follow(sel);
+  record(sel, how);
+}
+const MOVES = new Set(["ArrowUp", "ArrowDown", "ArrowLeft", "ArrowRight", "PageUp", "PageDown", "Home", "End"]);
+src.addEventListener("keyup", e => { if (MOVES.has(e.key)) fromCaret("replace"); });
+src.addEventListener("pointerup", () => setTimeout(() => fromCaret("push")));
+// Esc leaves the text for the board, at the sticky the cursor is on, as Vim leaves insert mode.
+src.addEventListener("keydown", e => {
+  if (e.key !== "Escape" || e.ctrlKey || e.metaKey || e.altKey) return;
+  e.preventDefault();
+  fromCaret(null);
+  board.focusSelection();
+});
+
+// ---- back and forward: a jump list, as in Vim. A click, a find or a jump to a line adds a place;
+// moving with the arrow keys (or h j k l) updates the current one, so back returns to before the moves. ----
+let jumps = [], at = -1;
+function record(sel, how) {
+  if (!how || !sel || same(jumps[at], sel)) return;
+  if (how === "replace" && at >= 0) jumps[at] = sel;
+  else { jumps = [...jumps.slice(0, at + 1), sel].slice(-100); at = jumps.length - 1; }
+  navButtons();
+}
+function navButtons() { $("back").disabled = at <= 0; $("forward").disabled = at >= jumps.length - 1; }
+function go(step) {
+  const to = at + step;
+  if (to < 0 || to >= jumps.length) return;
+  at = to;
+  navButtons();
+  const sel = jumps[at], onBoard = board.matches(":focus-within");
+  // A place in a slice outside the epic shown brings back every slice.
+  if (!board.show(sel) && board.epic !== null) { board.epic = null; board.show(sel); }
+  follow(sel, true);
+  if (onBoard) board.focusSelection();
+}
+$("back").addEventListener("click", () => go(-1));
+$("forward").addEventListener("click", () => go(1));
+addEventListener("keydown", e => {
+  if (!e.ctrlKey || e.metaKey || e.altKey || e.shiftKey) return;
+  const k = e.code.replace(/^Key/, "").toLowerCase();
+  if (k === "o" || k === "i") go(k === "o" ? -1 : 1);
+  else return;
+  e.preventDefault();
+}, true);
+board.moreKeys = [["i", "Edit the selection's text"], ["Esc", "In the text: back to the board"], ["Ctrl+O Ctrl+I", "Back, or forward again"]];
+
+// parts: for a model split across files (spec §3.2), { path: text } for the parts its include lists.
+// The editor holds the root file; the parts stay as they were loaded.
+// assets: where the wireframes load from (spec §10.2): the root file's URL, or a function from a path
+// beside it to a URL (see <teml-board>'s assets); with neither, only wireframes given as URLs show.
+function load(text, from, base = null, parts = {}, after = false, assets = null) {
+  compareWith(base, "", after);
+  board.epic = null;
+  gh = null;
+  if (typeof assets === "function") board.assets = assets;
+  else { board.assets = null; board.assetBase = assets; }
+  jumps = []; at = -1; following = band = null; navButtons();
+  board.parts = parts;
+  src.value = text.replace(/\r\n?/g, "\n");
+  src.scrollTop = 0;
+  setModified(false);
+  drawGutter();
+  draw();
+  say(from ? `Opened ${from}${partsNote()}` : "");
+}
+// What the status line says about the parts the root lists, once they are loaded (or not).
+function partsNote() {
+  const want = board.include, have = want.filter(p => p in board.parts);
+  if (!want.length) return ".";
+  const missing = want.filter(p => !have.includes(p));
+  const loaded = have.length ? ` with its ${have.length === 1 ? "part" : `${have.length} parts`}, ${have.join(", ")}. The editor shows the root file` : "";
+  return missing.length
+    ? `${loaded}. It lists ${missing.length === 1 ? "a part" : `${missing.length} parts`} that couldn't be read: ${missing.join(", ")}. Open the root file and its parts together to see the whole model.`
+    : `${loaded}.`;
+}
+const keepEdits = () => !modified || confirm("Replace your unsaved edits? Save first to keep them in a file.");
+
+// ---- saving: Save writes back to the opened file where the browser allows it (Chrome, Edge),
+// else downloads a copy; and a draft is kept in this browser, so work carries over to the next visit ----
+let fileName = "", handle = null;
+const canWrite = "showSaveFilePicker" in window;
+// The file handle lives in IndexedDB, the only storage that can keep one between visits.
+const idb = (mode, fn) => new Promise((res, rej) => {
+  const open = indexedDB.open("teml-viewer", 1);
+  open.onupgradeneeded = () => open.result.createObjectStore("kv");
+  open.onerror = () => rej(open.error);
+  open.onsuccess = () => { const tx = open.result.transaction("kv", mode), q = fn(tx.objectStore("kv")); tx.oncomplete = () => res(q.result); tx.onerror = () => rej(tx.error); };
+});
+const keepHandle = h => idb("readwrite", s => (h ? s.put(h, "handle") : s.delete("handle"))).catch(() => {});
+const storedHandle = () => idb("readonly", s => s.get("handle")).catch(() => null);
+function setFile(name, h = null) { fileName = name ?? ""; handle = h; keepHandle(h); showSaved(); showChanges(shown); }
+function setModified(m) { modified = m; showSaved(); }
+function showSaved() {
+  const el = $("saved");
+  el.className = modified ? "unsaved" : "";
+  el.textContent = modified ? " · unsaved changes" : fileName ? ` · ${fileName}${gh ? ` in ${gh.owner}/${gh.repo} (${gh.branch})` : ""}` : "";
+  document.title = `${modified ? "• " : ""}TEML Viewer`;
+}
+function saveDraft() {
+  try { localStorage.setItem("teml-viewer-draft", JSON.stringify({ text: src.value, name: fileName, gh, parts: board.parts, unsaved: modified, at: Date.now() })); }
+  catch { /* not kept: storage is off or full */ }
+}
+// Opening a link keeps an unsaved draft from the last visit until the new model is edited.
+const draftNote = () => { const d = readDraft(); return d?.unsaved ? ` Your unsaved draft${d.name ? ` of ${d.name}` : ""} from your last visit is kept until you edit this model.` : ""; };
+function readDraft() { try { return JSON.parse(localStorage.getItem("teml-viewer-draft")); } catch { return null; } }
+const suggestName = () => fileName || `${String(board.model?.metadata?.name ?? "model").toLowerCase().replace(/[^a-z0-9]+/g, "-").replace(/^-|-$/g, "") || "model"}.teml.yaml`;
+async function save() {
+  if (gh) return openCommit();
+  const name = suggestName(), partsKept = board.include.length ? " Its parts weren't changed." : "";
+  if (canWrite) {
+    try {
+      // A file opened in an earlier visit needs permission again before it can be written.
+      if (handle && (await handle.queryPermission({ mode: "readwrite" })) !== "granted"
+        && (await handle.requestPermission({ mode: "readwrite" })) !== "granted") handle = null;
+      if (!handle) {
+        const h = await showSaveFilePicker({ suggestedName: name, types: [{ description: "TEML file", accept: { "text/yaml": [".yaml", ".yml"] } }] });
+        setFile(h.name, h);
+      }
+      const w = await handle.createWritable();
+      await w.write(src.value);
+      await w.close();
+    } catch (e) { return e.name === "AbortError" ? undefined : say(`Couldn't save: ${e.message}`); }
+    setModified(false); saveDraft();
+    return say(`Saved ${handle.name}.${partsKept}`);
+  }
+  const a = document.createElement("a");
+  a.href = URL.createObjectURL(new Blob([src.value], { type: "text/yaml" }));
+  a.download = name;
+  a.click();
+  setTimeout(() => URL.revokeObjectURL(a.href), 1000);
+  setFile(name); setModified(false); saveDraft();
+  say(`Downloaded ${name}. This browser can't write over the file you opened, so the copy is in your Downloads folder.${partsKept}`);
+}
+$("save").addEventListener("click", save);
+
+// ---- GitHub: open a file from a repository and commit it back, signed in with the TEML GitHub App
+// where the site offers it (tools.teml.org, auth/github-auth.mjs), or with a fine-grained token pasted
+// in. Tokens stay in this browser and go only to api.github.com, as does the model. ----
+// gh: where the editor's file came from: { owner, repo, ref, path, sha, branch }, branch being where commits go.
+let gh = null, memToken = null;
+const TOKEN = "teml-viewer-github-token";
+function ghToken() { try { return sessionStorage.getItem(TOKEN) ?? localStorage.getItem(TOKEN) ?? memToken; } catch { return memToken; } }
+function keepToken(t, remember) {
+  memToken = t;
+  try { sessionStorage.setItem(TOKEN, t); if (remember) localStorage.setItem(TOKEN, t); } catch { /* kept for this page only */ }
+}
+function forgetToken() { memToken = null; try { sessionStorage.removeItem(TOKEN); localStorage.removeItem(TOKEN); } catch { /* nothing kept */ } tokenFields(); }
+// What the forms offer: Sign in with GitHub where the site has the app, else (or on request) the
+// token fields, which show only while there is no token; Forget token, only while there is one.
+function tokenFields() {
+  const have = !!ghToken(), signedIn = !!ghLogin, offer = !!ghApp && !signedIn;
+  const show = (sel, on) => document.querySelectorAll(sel).forEach(el => { el.hidden = !on; });
+  show(".gh-token", !have && !signedIn && (!ghApp || useToken));
+  show(".gh-forget", have && !signedIn);
+  show(".gh-signin", offer);
+  show(".gh-use-token", offer && !have && !useToken);
+  show(".gh-who, .gh-signout", signedIn);
+  document.querySelectorAll(".gh-login").forEach(el => { el.textContent = ghLogin ? `@${ghLogin}` : ""; });
+  show(".gh-help-app", !!ghApp && !useToken);
+  show(".gh-help-token", !ghApp || useToken);
+  if (!$("gh-form").hidden) browse();
+}
+
+// Sign-in with the app. The access token (8 hours) is kept in memory only; the service keeps the
+// refresh token in a cookie page scripts can't read, and a hint here says one may be there.
+let ghApp = null, appToken = null, ghLogin = null, useToken = false, refreshing = null;
+// Whether this site offers sign-in: asked once, before the first call to GitHub needs to know.
+const appLoaded = fetch("/auth/github/config", { cache: "no-store" })
+  .then(res => (res.ok ? res.json() : null)).catch(() => null).then(app => { ghApp = app; });
+const APP_HINT = "teml-viewer-github-app", AFTER = "teml-viewer-github-after";
+const hinted = () => { try { return localStorage.getItem(APP_HINT) === "1"; } catch { return false; } };
+const hint = on => { try { on ? localStorage.setItem(APP_HINT, "1") : localStorage.removeItem(APP_HINT); } catch { /* asks again */ } };
+// One refresh at a time: GitHub turns the refresh token over on each, so a second at once would fail.
+function appAccess() {
+  if (appToken && appToken.until > Date.now() + 60_000) return Promise.resolve(appToken.value);
+  return (refreshing ??= refresh().finally(() => { refreshing = null; }));
+}
+async function refresh() {
+  await appLoaded;
+  if (!ghApp || !hinted()) return null;
+  try {
+    const res = await fetch("/auth/github/refresh", { method: "POST", cache: "no-store" });
+    if (res.ok) {
+      const t = await res.json();
+      appToken = { value: t.accessToken, until: Date.now() + t.expiresIn * 1000 };
+      return appToken.value;
+    }
+    if (res.status === 401) { hint(false); appToken = null; ghLogin = null; tokenFields(); }
+  } catch { /* the service couldn't be reached: carry on without it */ }
+  return null;
+}
+// The app's token while signed in, else a pasted one.
+const bearer = async () => (await appAccess()) ?? ghToken();
+// Leaves for GitHub to sign in, or to choose repositories for the app, and comes back to
+// /auth/github/callback. The state proves the return is ours; the draft keeps the work meanwhile.
+function toGitHub(url, link) {
+  const state = Array.from(crypto.getRandomValues(new Uint8Array(16)), b => b.toString(16).padStart(2, "0")).join("");
+  document.cookie = `teml_gh_state=${state}; Path=/auth/github; Max-Age=600; SameSite=Lax; Secure`;
+  try { link ? sessionStorage.setItem(AFTER, link) : sessionStorage.removeItem(AFTER); } catch { /* opened by hand after */ }
+  saveDraft();
+  location.assign(`${url}${url.includes("?") ? "&" : "?"}state=${state}`);
+}
+const signIn = link => toGitHub(`https://github.com/login/oauth/authorize?client_id=${encodeURIComponent(ghApp.clientId)}&redirect_uri=${encodeURIComponent(`${location.origin}/auth/github/callback`)}`, link);
+const chooseRepos = link => toGitHub(`https://github.com/apps/${encodeURIComponent(ghApp.appSlug)}/installations/new`, link);
+async function whoAmI() {
+  if (!(await appAccess())) return;
+  try { ghLogin = (await ghApi("/user")).login; } catch { ghLogin = null; }
+  tokenFields();
+}
+async function signOut() {
+  const accessToken = appToken?.value;
+  appToken = null; ghLogin = null; hint(false); tokenFields();
+  try { await fetch("/auth/github/signout", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ accessToken }) }); } catch { /* the cookie lapses on its own */ }
+  say("Signed out of GitHub in this browser.");
+}
+// The status line with a button after the text.
+function sayAction(text, label, act) {
+  const b = Object.assign(document.createElement("button"), { type: "button", className: "link", textContent: label });
+  b.addEventListener("click", act);
+  status.replaceChildren(text, b);
+}
+// Coming back from GitHub (?github=…), and the app's settings, once the page has loaded.
+async function startGitHub() {
+  await appLoaded;
+  const params = new URLSearchParams(location.search), outcome = params.get("github");
+  if (outcome) { params.delete("github"); history.replaceState(null, "", `${location.pathname}${params.size ? `?${params}` : ""}${location.hash}`); }
+  if (outcome === "signed-in") hint(true);
+  if (ghApp && hinted()) await whoAmI();
+  tokenFields();
+  if (!outcome) return;
+  let after = null;
+  try { after = sessionStorage.getItem(AFTER); sessionStorage.removeItem(AFTER); } catch { /* none */ }
+  if (outcome === "signed-in" && ghLogin) return after ? openGitHub(after) : say(`Signed in to GitHub as @${ghLogin}.`);
+  say(outcome === "cancelled" ? "GitHub sign-in was cancelled." : "GitHub sign-in didn't finish. Please try again.");
+}
+// Takes a token typed into a form, if there is one.
+function tokenFrom(form) {
+  const field = form.querySelector('input[type="password"]'), t = field.value.trim();
+  if (t) { keepToken(t, form.querySelector(".gh-remember").checked); field.value = ""; tokenFields(); }
+  return ghToken();
+}
+const pathOf = p => p.split("/").map(encodeURIComponent).join("/");
+const bytesToB64 = bytes => { let s = ""; for (let i = 0; i < bytes.length; i += 0x8000) s += String.fromCharCode(...bytes.subarray(i, i + 0x8000)); return btoa(s); };
+async function ghApi(path, opts = {}) {
+  const headers = { Accept: "application/vnd.github+json" };
+  const token = await bearer(), viaApp = !!token && token === appToken?.value;
+  if (token) headers.Authorization = `Bearer ${token}`;
+  if (opts.body) headers["Content-Type"] = "application/json";
+  let res;
+  try { res = await fetch(`https://api.github.com${path}`, { ...opts, headers, cache: "no-store" }); }
+  catch { throw new Error("GitHub couldn't be reached"); }
+  const body = await res.json().catch(() => null);
+  if (res.ok) return body;
+  if (res.status === 401 && viaApp) appToken = null;
+  else if (res.status === 401) forgetToken();
+  const why = {
+    401: viaApp ? "GitHub didn't accept your sign-in. Sign in again" : "GitHub didn't accept the token, so it was forgotten. It may have expired; paste a new one",
+    404: viaApp ? "GitHub found nothing there, or TEML can't read that repository" : "GitHub found nothing there, or the token can't read that repository",
+    409: "the file changed on GitHub",
+  }[res.status] ?? `GitHub said: ${body?.message ?? `${res.status} ${res.statusText}`}`;
+  throw Object.assign(new Error(why), { status: res.status, body });
+}
+async function ghFile(owner, repo, ref, path) {
+  const f = await ghApi(`/repos/${owner}/${repo}/contents/${pathOf(path)}?ref=${encodeURIComponent(ref)}`);
+  if (Array.isArray(f) || f.type !== "file") throw Object.assign(new Error(`${path} is a folder`), { status: 400 });
+  if (f.encoding !== "base64") throw Object.assign(new Error(`${path} is over 1 MB, too large to open from GitHub`), { status: 400 });
+  return { text: new TextDecoder().decode(Uint8Array.from(atob(f.content.replace(/\n/g, "")), c => c.charCodeAt(0))), sha: f.sha };
+}
+// Wireframes beside a model on GitHub, read in the same commit (with the token, if there is one).
+// An image loads from an object URL typed by its extension, so an SVG shows as a picture.
+const IMAGE_TYPES = { png: "image/png", jpg: "image/jpeg", jpeg: "image/jpeg", gif: "image/gif", svg: "image/svg+xml", webp: "image/webp", avif: "image/avif" };
+const imageType = name => IMAGE_TYPES[name.split(".").pop().toLowerCase()];
+const ghAssets = ({ owner, repo, ref, path }) => async key => {
+  const at = decodeURIComponent(new URL(key, new URL(path, "https://x/")).pathname.slice(1));
+  const headers = { Accept: "application/vnd.github.raw" }, token = await bearer();
+  if (token) headers.Authorization = `Bearer ${token}`;
+  const res = await fetch(`https://api.github.com/repos/${owner}/${repo}/contents/${pathOf(at)}?ref=${encodeURIComponent(ref)}`, { headers });
+  return res.ok && imageType(at) ? URL.createObjectURL(new Blob([await res.arrayBuffer()], { type: imageType(at) })) : null;
+};
+// A file's link, as GitHub shows it: github.com/owner/repo/blob/<branch>/<path>, or its raw link.
+// A branch can hold "/", so each split of what follows is tried, the shortest branch first.
+function parseLink(link) {
+  let u;
+  try { u = new URL(link.trim()); } catch { return null; }
+  let segs = u.pathname.split("/").filter(Boolean).map(decodeURIComponent);
+  if (u.hostname === "github.com" && segs[2] === "blob") segs = [segs[0], segs[1], ...segs.slice(3)];
+  else if (u.hostname === "raw.githubusercontent.com") { if (segs[2] === "refs" && segs[3] === "heads") segs = [segs[0], segs[1], ...segs.slice(4)]; }
+  else return null;
+  return segs.length >= 4 ? { owner: segs[0], repo: segs[1], rest: segs.slice(2) } : null;
+}
+async function openGitHub(link) {
+  const at = parseLink(link);
+  if (!at) return say("That isn't a link to a file on GitHub. Open the file on github.com and copy the address from the address bar.");
+  if (!keepEdits()) return;
+  const { owner, repo, rest } = at;
+  say(`Opening ${rest.at(-1)} from ${owner}/${repo}…`);
+  let found = null, error = null;
+  for (let i = 1; i < rest.length && !found; i++) {
+    const ref = rest.slice(0, i).join("/"), path = rest.slice(i).join("/");
+    try { found = { ref, path, ...(await ghFile(owner, repo, ref, path)) }; }
+    catch (e) { error = e; if (e.status !== 404) break; }
+  }
+  if (!found) {
+    tokenFields();
+    const why = `Couldn't open ${rest.at(-1)} from ${owner}/${repo}: ${error.message}.`;
+    if (error?.status === 404 && ghApp && !ghToken()) {
+      // The app reaches only the repositories chosen for it, so offer to choose this one.
+      const file = `Couldn't open ${rest.at(-1)} from ${owner}/${repo}.`;
+      return ghLogin
+        ? sayAction(`${file} If the repository is private, TEML can read it once you choose it on GitHub. `, `Choose ${owner}/${repo} for TEML`, () => chooseRepos(link))
+        : sayAction(`${file} If the repository is private, sign in first. `, "Sign in with GitHub", () => signIn(link));
+    }
+    return say(`${why}${!ghToken() && error?.status === 404 ? " A private repository needs a token." : ""}`);
+  }
+  const { ref, path, text, sha } = found, name = path.split("/").pop();
+  load(text, null, null, {}, false, ghAssets({ owner, repo, ref, path }));
+  gh = { owner, repo, ref, path, sha, branch: ref };
+  setFile(name);
+  closeGhForms();
+  // Parts are read from beside the root in the same commit (spec §3.2).
+  if (board.include.length) {
+    const parts = {}, dir = new URL(path, "https://x/");
+    await Promise.all(board.include.map(async p => {
+      const at = decodeURIComponent(new URL(p, dir).pathname.slice(1));
+      try { parts[p] = (await ghFile(owner, repo, ref, at)).text; } catch { /* reported as missing */ }
+    }));
+    board.parts = parts;
+  }
+  saveDraft();
+  say(`Opened ${path} from ${owner}/${repo} (${ref})${partsNote()} Save commits it back to GitHub.`);
+}
+
+function openForm(id) {
+  closeGhForms();
+  closeStart();
+  tokenFields();
+  $(id).hidden = false;
+  if (id === "gh-form") $("open-gh").setAttribute("aria-expanded", "true");
+}
+function closeGhForms() { $("gh-form").hidden = $("commit-form").hidden = true; $("open-gh").setAttribute("aria-expanded", "false"); }
+$("open-gh").addEventListener("click", () => {
+  if (!$("gh-form").hidden) return closeGhForms();
+  openForm("gh-form");
+  $("gh-url").focus();
+  browse();
+});
+$("gh-cancel").addEventListener("click", closeGhForms);
+document.querySelectorAll(".gh-forget").forEach(b => b.addEventListener("click", () => { forgetToken(); say("The GitHub token is forgotten in this browser."); }));
+document.querySelectorAll(".gh-signin").forEach(b => b.addEventListener("click", () => signIn(b.closest("form").id === "gh-form" ? $("gh-url").value.trim() : "")));
+document.querySelectorAll(".gh-use-token").forEach(b => b.addEventListener("click", () => { useToken = true; tokenFields(); b.closest("form").querySelector('input[type="password"]').focus(); }));
+document.querySelectorAll(".gh-signout").forEach(b => b.addEventListener("click", signOut));
+$("gh-form").addEventListener("submit", e => { e.preventDefault(); tokenFrom($("gh-form")); openGitHub($("gh-url").value); });
+
+// ---- browsing GitHub: the repositories this sign-in or token reaches, a branch, and the model files
+// on it; choosing a file fills in its link. Signed in, the app's installations list the repositories
+// chosen for TEML; with a token, GitHub lists the ones it can read. ----
+let browsed = null; // the access the repository list was made with, so it's made again when that changes
+const opt = (value, label) => new Option(label, value);
+async function ghPages(path, pick) {
+  const out = [];
+  for (let page = 1; page <= 10; page++) {
+    const got = pick(await ghApi(`${path}${path.includes("?") ? "&" : "?"}per_page=100&page=${page}`));
+    out.push(...got);
+    if (got.length < 100) break;
+  }
+  return out;
+}
+async function browse() {
+  const token = await bearer(), viaApp = !!token && token === appToken?.value;
+  $("gh-form").querySelector(".gh-browse").hidden = !token;
+  $("gh-form").querySelector(".gh-more-repos").hidden = !viaApp;
+  if (!token) browsed = null;
+  if (!token || browsed === token) return;
+  browsed = token;
+  const repoSel = $("gh-repo");
+  repoSel.replaceChildren(opt("", "Loading repositories…"));
+  try {
+    const repos = viaApp
+      ? (await Promise.all((await ghPages("/user/installations", b => b.installations)).map(i => ghPages(`/user/installations/${i.id}/repositories`, b => b.repositories)))).flat()
+      : await ghPages("/user/repos?sort=pushed", b => b);
+    repos.sort((a, b) => (b.pushed_at ?? "").localeCompare(a.pushed_at ?? ""));
+    repoSel.replaceChildren(opt("", repos.length ? `Repository… (${repos.length})` : "No repositories"),
+      ...repos.map(r => { const o = opt(r.full_name, `${r.full_name}${r.private ? " (private)" : ""}`); o.dataset.branch = r.default_branch ?? ""; return o; }));
+  } catch (err) {
+    browsed = null;
+    repoSel.replaceChildren(opt("", "Repository…"));
+    say(`Couldn't list your repositories: ${err.message}.`);
+  }
+  resetBrowse("gh-branch", "Branch…"); resetBrowse("gh-path", "Model file…");
+}
+function resetBrowse(id, label) { $(id).replaceChildren(opt("", label)); $(id).disabled = true; }
+$("gh-repo").addEventListener("change", async e => {
+  resetBrowse("gh-branch", "Branch…"); resetBrowse("gh-path", "Model file…");
+  const full = e.target.value;
+  if (!full) return;
+  const main = e.target.selectedOptions[0].dataset.branch;
+  $("gh-branch").replaceChildren(opt("", "Loading branches…"));
+  try {
+    const names = (await ghPages(`/repos/${full}/branches`, b => b)).map(b => b.name);
+    if (main && !names.includes(main)) names.unshift(main);
+    names.sort((a, b) => (b === main) - (a === main) || a.localeCompare(b));
+    $("gh-branch").replaceChildren(...names.map(n => opt(n, n === main ? `${n} (default)` : n)));
+    $("gh-branch").disabled = false;
+    $("gh-branch").dispatchEvent(new Event("change"));
+  } catch (err) { resetBrowse("gh-branch", "Branch…"); say(`Couldn't list the branches of ${full}: ${err.message}.`); }
+});
+// TEML files first: *.teml.yaml or *.teml.yml; when there are none, every YAML file.
+$("gh-branch").addEventListener("change", async () => {
+  resetBrowse("gh-path", "Model file…");
+  const full = $("gh-repo").value, branch = $("gh-branch").value;
+  if (!full || !branch) return;
+  $("gh-path").replaceChildren(opt("", "Looking for models…"));
+  try {
+    const tree = await ghApi(`/repos/${full}/git/trees/${encodeURIComponent(branch)}?recursive=1`);
+    const files = tree.tree.filter(t => t.type === "blob").map(t => t.path);
+    const teml = files.filter(f => /\.teml\.ya?ml$/i.test(f)), yaml = teml.length ? teml : files.filter(f => /\.ya?ml$/i.test(f));
+    $("gh-path").replaceChildren(opt("", yaml.length ? (teml.length ? `Model file… (${yaml.length})` : `YAML file… (${yaml.length}, none named .teml.yaml)`) : "No YAML files on this branch"),
+      ...yaml.map(f => opt(f, f)));
+    $("gh-path").disabled = !yaml.length;
+    if (tree.truncated) say(`${full} is too large for GitHub to list every file, so some models may be missing. Paste a file's link to open it.`);
+  } catch (err) { resetBrowse("gh-path", "Model file…"); say(`Couldn't list the files on ${branch}: ${err.message}.`); }
+});
+$("gh-path").addEventListener("change", e => {
+  if (!e.target.value) return;
+  $("gh-url").value = `https://github.com/${$("gh-repo").value}/blob/${$("gh-branch").value.split("/").map(encodeURIComponent).join("/")}/${pathOf(e.target.value)}`;
+});
+$("gh-form").querySelector(".gh-more-repos").addEventListener("click", () => chooseRepos(""));
+// A pasted token is kept, and browsing starts, as soon as it is typed in.
+$("gh-token").addEventListener("change", () => { tokenFrom($("gh-form")); browse(); });
+
+function openCommit() {
+  openForm("commit-form");
+  $("commit-file").textContent = `${gh.path} in ${gh.owner}/${gh.repo}`;
+  $("commit-branch").value = gh.branch;
+  if (!$("commit-msg").value) $("commit-msg").value = `Update ${gh.path.split("/").pop()}`;
+  ($("commit-token").closest(".gh-token").hidden ? $("commit-msg") : $("commit-token")).focus();
+  $("commit-msg").select();
+}
+$("commit-cancel").addEventListener("click", closeGhForms);
+$("commit-file-instead").addEventListener("click", () => { closeGhForms(); gh = null; handle = null; save(); });
+$("commit-form").addEventListener("submit", async e => {
+  e.preventDefault();
+  if (!tokenFrom($("commit-form")) && !(await appAccess())) return say(ghApp ? "Sign in with GitHub to commit." : "Paste a token to commit to GitHub.");
+  const branch = $("commit-branch").value.trim(), message = $("commit-msg").value.trim();
+  const { owner, repo, path } = gh, repoPath = `/repos/${owner}/${repo}`;
+  $("commit-form").querySelector('button[type="submit"]').disabled = true;
+  try {
+    // A new branch starts from where the file was opened.
+    let made = false;
+    if (branch !== gh.branch) {
+      try { await ghApi(`${repoPath}/git/ref/heads/${pathOf(branch)}`); }
+      catch (err) {
+        if (err.status !== 404) throw err;
+        const from = await ghApi(`${repoPath}/commits/${encodeURIComponent(gh.ref)}`);
+        await ghApi(`${repoPath}/git/refs`, { method: "POST", body: JSON.stringify({ ref: `refs/heads/${branch}`, sha: from.sha }) });
+        made = true;
+      }
+    }
+    const content = bytesToB64(new TextEncoder().encode(src.value));
+    const done = await ghApi(`${repoPath}/contents/${pathOf(path)}`, { method: "PUT", body: JSON.stringify({ message, content, sha: gh.sha, branch }) });
+    gh = { ...gh, sha: done.content.sha, ref: branch, branch };
+    $("commit-msg").value = "";
+    closeGhForms();
+    setFile(fileName);
+    setModified(false); saveDraft();
+    const parts = board.include.length ? " Its parts weren't changed." : "";
+    sayLinks(`Committed ${path} to ${branch}${made ? ", a new branch" : ""}.${parts} `,
+      [["See the commit", done.commit.html_url], ["Open a pull request", `https://github.com/${owner}/${repo}/compare/${encodeURIComponent(branch)}?expand=1`]]);
+  } catch (err) {
+    // Someone else changed the file: show what they changed, and let the next commit go on top.
+    const stale = err.status === 409 || (err.status === 422 && /sha/i.test(err.body?.message ?? ""));
+    if (!stale) return say(`Couldn't commit: ${err.message}.`);
+    try {
+      const now = await ghFile(owner, repo, branch, path);
+      gh = { ...gh, sha: now.sha };
+      compareWith(now.text, `${branch} on GitHub`, true);
+      closeGhForms();
+      say(`${path} changed on ${branch} since you opened it. The board now compares yours with GitHub's version, which comes after yours. Save again to commit yours over it, or commit to a new branch instead.`);
+    } catch (e2) { say(`Couldn't commit: ${path} changed on ${branch}, and the new version couldn't be read (${e2.message}).`); }
+  } finally { $("commit-form").querySelector('button[type="submit"]').disabled = false; }
+});
+// The status line, with links after the text.
+function sayLinks(text, links) {
+  status.replaceChildren(text, ...links.flatMap(([label, href], i) => {
+    const a = Object.assign(document.createElement("a"), { href, target: "_blank", rel: "noopener", textContent: label });
+    return i ? [" · ", a] : [a];
+  }));
+}
+addEventListener("keydown", e => { if ((e.metaKey || e.ctrlKey) && !e.altKey && e.key.toLowerCase() === "s") { e.preventDefault(); save(); } });
+
+// ---- ways in: examples, a file, drag and drop, ?src=<url>, and a share link (#m=…) ----
+examples.addEventListener("change", () => {
+  const ex = D.examples.find(e => e.key === examples.value);
+  if (ex && keepEdits()) { load(ex.source, ex.file, null, ex.parts, false, ex.assets && (key => ex.assets[key] ?? null)); setFile(""); saveDraft(); }
+  examples.value = "";
+});
+// Chrome and Edge hand back the files themselves, so Save can write to the one opened.
+$("open").addEventListener("click", async () => {
+  if (!("showOpenFilePicker" in window)) return $("file").click();
+  let hs;
+  try { hs = await showOpenFilePicker({ multiple: true, types: [{ description: "TEML files and wireframes", accept: { "text/yaml": [".yaml", ".yml", ".teml"], "image/*": [".png", ".jpg", ".jpeg", ".gif", ".svg", ".webp", ".avif"] } }] }); }
+  catch { return; }
+  openFiles(await Promise.all(hs.map(h => h.getFile())), hs);
+});
+// Several files open as one model split across files: the one with include is the root, and the
+// others are its parts, matched by file name, since a file picker doesn't give their folders.
+// Images opened with it are its wireframes, matched by file name in the same way.
+let pictures = [];
+async function openFiles(list, handles = []) {
+  const all = [...(list ?? [])], isPic = f => !!imageType(f.name), files = all.filter(f => !isPic(f));
+  if (!files.length) return all.length && say("Open the model's TEML file with its wireframes, not the images on their own.");
+  if (!keepEdits()) return;
+  let read;
+  try { read = await Promise.all(files.map(async f => ({ name: f.name, text: await f.text() }))); }
+  catch { return say(`Couldn't read ${files.map(f => f.name).join(", ")}.`); }
+  pictures.forEach(u => URL.revokeObjectURL(u));
+  const byName = new Map(all.filter(isPic).map(f => [f.name, URL.createObjectURL(new Blob([f], { type: imageType(f.name) }))]));
+  pictures = [...byName.values()];
+  const root = read.find(f => /^include\s*:/m.test(f.text)) ?? read[0];
+  load(root.text, root.name, null, {}, false, byName.size ? key => byName.get(key.split("/").pop()) ?? null : null);
+  setFile(root.name, handles.find(h => h?.name === root.name) ?? null);
+  const parts = {};
+  for (const p of board.include) { const f = read.find(f => f !== root && f.name === p.split("/").pop()); if (f) parts[p] = f.text; }
+  if (Object.keys(parts).length) board.parts = parts;
+  if (Object.keys(parts).length || byName.size) say(`Opened ${root.name}${partsNote()}${byName.size ? ` ${byName.size === 1 ? "One image is" : `${byName.size} images are`} shown as wireframes.` : ""}`);
+  saveDraft();
+}
+$("file").addEventListener("change", e => { openFiles(e.target.files); e.target.value = ""; });
+let depth = 0;
+addEventListener("dragenter", e => { if (e.dataTransfer?.types.includes("Files")) { depth++; document.body.classList.add("dragging"); } });
+addEventListener("dragleave", () => { if (--depth <= 0) { depth = 0; document.body.classList.remove("dragging"); } });
+addEventListener("dragover", e => e.preventDefault());
+addEventListener("drop", async e => {
+  e.preventDefault(); depth = 0; document.body.classList.remove("dragging");
+  // Handles must be asked for before the drop event ends.
+  const files = e.dataTransfer?.files, hs = [...(e.dataTransfer?.items ?? [])].filter(i => i.kind === "file").map(i => i.getAsFileSystemHandle?.());
+  openFiles(files, (await Promise.all(hs.map(p => p?.catch(() => null)))).filter(h => h?.kind === "file"));
+});
+
+// A share link carries the whole model, compressed, in the URL hash, so it never reaches a server.
+const toB64 = bytes => btoa(Array.from(bytes, b => String.fromCharCode(b)).join("")).replace(/\+/g, "-").replace(/\//g, "_").replace(/=+$/, "");
+const fromB64 = s => Uint8Array.from(atob(s.replace(/-/g, "+").replace(/_/g, "/")), c => c.charCodeAt(0));
+const pipe = (data, stream) => new Response(new Blob([data]).stream().pipeThrough(stream));
+const pack = async text => toB64(new Uint8Array(await pipe(text, new CompressionStream("deflate-raw")).arrayBuffer()));
+const unpack = async s => pipe(fromB64(s), new DecompressionStream("deflate-raw")).text();
+
+// A model with parts is shared as one merged document, since the link carries one file.
+$("share").addEventListener("click", async () => {
+  const merged = board.include.length > 0;
+  const url = `${location.origin}${location.pathname}#m=${await pack(merged ? board.mergedSource : src.value)}${baseText !== null ? `&b=${await pack(baseText)}${board.baseAfter ? "&a" : ""}` : ""}${board.epic !== null ? `&e=${encodeURIComponent(board.epic)}` : ""}`;
+  history.replaceState(null, "", url);
+  const holds = merged ? "It holds the whole model, its parts merged into one document" : "It holds the whole model";
+  say(`The share link is in the address bar. ${holds}, so later edits need a new link.`);
+  try { await navigator.clipboard.writeText(url); say(`Link copied (${(url.length / 1024).toFixed(1)} KB). ${holds}, so later edits need a new link.`); }
+  catch { /* the address bar message stands */ }
+});
+
+async function fromLocation() {
+  const m = location.hash.match(/^#m=([\w-]*)(?:&b=([\w-]*)(&a)?)?(?:&e=([^&]*))?$/);
+  if (m) {
+    try {
+      load(await unpack(m[1]), "a shared link", m[2] === undefined ? null : await unpack(m[2]), {}, !!m[3]);
+      // A link can show one epic (&e=).
+      if (m[4] !== undefined) board.epic = decodeURIComponent(m[4]);
+      return say(status.textContent + draftNote());
+    }
+    catch { say("That share link is damaged, so the hotel example is shown instead."); }
+  }
+  const url = new URLSearchParams(location.search).get("src");
+  if (url && !m) {
+    try {
+      const res = await fetch(url);
+      if (!res.ok) throw new Error(`${res.status} ${res.statusText}`.trim());
+      const name = url.split("/").pop() || url;
+      load(await res.text(), name, null, {}, false, new URL(url, location.href).href);
+      // An example opened from teml.org (its homepage or guide) points newcomers on to the guide.
+      if (!board.include.length && new URL(url, location.href).origin === "https://teml.org") {
+        return sayLinks(`Opened ${name} from teml.org. Click a slice to see its details.${draftNote()} Want to do this with your own project? `,
+          [["Getting started", "https://teml.org/docs/example/getting-started/"]]);
+      }
+      // Parts are fetched from beside the root (spec §3.2).
+      if (!board.include.length) return say(status.textContent + draftNote());
+      const parts = {}, at = new URL(url, location.href);
+      await Promise.all(board.include.map(async p => {
+        try { const r = await fetch(new URL(p, at)); if (r.ok) parts[p] = await r.text(); } catch { /* reported as missing */ }
+      }));
+      board.parts = parts;
+      return say(`Opened ${name}${partsNote()}${draftNote()}`);
+    } catch (e) { say(`Couldn't load ${url} (${e.message}). That server may not allow other sites to read it. The hotel example is shown instead.`); }
+  }
+  const msg = status.textContent, draft = readDraft();
+  // Otherwise carry on from the last visit, with the file it was saved to.
+  if (draft?.text && !msg) {
+    load(draft.text, null, null, draft.parts ?? {}, false, draft.gh ? ghAssets(draft.gh) : null);
+    gh = draft.gh ?? null;
+    setFile(draft.name, (await storedHandle()) ?? null);
+    setModified(!!draft.unsaved);
+    const when = new Date(draft.at).toLocaleString(undefined, { dateStyle: "medium", timeStyle: "short" });
+    return say(`Carried on from your last visit (${when})${draft.name ? `: ${draft.name}` : ""}${draft.unsaved ? ", with unsaved changes" : ""}.`);
+  }
+  load(D.examples.find(e => e.key === "hotel").source);
+  say(msg);
+}
+addEventListener("hashchange", () => { if (/^#m=/.test(location.hash) && keepEdits()) fromLocation(); });
+fromLocation().catch(() => {}).then(startGitHub);
+</script>

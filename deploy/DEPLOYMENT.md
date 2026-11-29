@@ -2,7 +2,7 @@
 
 The same pipeline as the Ezley UIs: **Docker image (static site → nginx) → GHCR → Helm → AKS**.
 Every push to `main`, or a manual run of **Build and Deploy**, builds
-`ghcr.io/mtalcott-perp-comp/teml-tools:sha-<sha>` and runs `helm upgrade --install` into the
+`ghcr.io/teml-org/teml-tools:sha-<sha>` and runs `helm upgrade --install` into the
 **`teml-tools`** namespace. There is one environment; the site is public. Signing in is only for
 reaching private GitHub repositories, through the TEML GitHub App (step 6 below).
 
@@ -10,7 +10,7 @@ The image runs the tests, then `npm run site`, which writes:
 
 - `/`: the viewer
 - `/teml-board.js`: `<teml-board>` for other pages to embed (CORS open, cached 5 minutes)
-- `/auth/github/`: sign-in with the TEML GitHub App, served by `auth/github-auth.mjs` in the pod's
+- `/auth/github/`: sign-in with the TEML GitHub App, served by `viewer/auth/github-auth.mjs` in the pod's
   second container (`github-auth`, the same image run with `node`), which nginx proxies to
 
 ## One-time setup

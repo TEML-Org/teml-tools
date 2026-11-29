@@ -19,24 +19,39 @@ npm run validate && npm run check && npm test       # then commit the bump in it
 
 Clone with `git clone --recurse-submodules`, or run `git submodule update --init` after cloning.
 
+The code is in two folders, each with its own license (see [License](#license)):
+
+### `core/`: the checker and the `teml` command (Apache 2.0)
+
 | File | What it does |
 |---|---|
 | `teml-core.mjs` | Parses a TEML document, checks the semantic rules in spec §14 (references, types, change and view slices, view updates, triggers, and specs), and returns the normalized model below. Every problem has a line number. No file or DOM access, so it also runs in a browser. |
-| `teml.mjs` | The teml command: `teml check` reports problems (errors for compliant documents, warnings for sketches), `teml render` writes a board as SVG, `teml diff` describes the changes between two versions. See [The teml command](#the-teml-command). |
-| `diff.mjs` | Compares two models and writes the changes as Markdown: slices added, removed or changed, and changes in the other sections. No file or DOM access. `test/diff/` holds a before/after pair and the Markdown it produces. |
+| `teml.mjs` | The teml command: `teml check` reports problems (errors for compliant documents, warnings for sketches), `teml diff` describes the changes between two versions. See [The teml command](#the-teml-command). |
+| `diff.mjs` | Compares two models and writes the changes as Markdown: slices added, removed or changed, and changes in the other sections. No file or DOM access. `core/test/diff/` holds a before/after pair and the Markdown it produces. |
+| `validate.mjs` | Checks documents against a JSON Schema, such as [`schema/teml-alpha-003.schema.json`](spec/schema/teml-alpha-003.schema.json), with line numbers. This covers structure only. |
+| `files.mjs` | Reads TEML files from disk for the command-line tools: a model's parts from beside its root file, and problems as `file:line`. |
+| `build-cli.mjs` | Bundles `teml.mjs` and its dependencies into one file, `out/teml.mjs`, that runs on Node 18 or later with nothing installed. |
+| `test/` | Tests for `teml-core.mjs`, `diff.mjs` and the `teml` command. Each broken file in `core/test/fixtures/` lists the errors it must produce in `# expect:` comments. |
+
+### `viewer/`: the board, `<teml-board>` and the viewer (FSL)
+
+| File | What it does |
+|---|---|
+| `board/` | The `<teml-board>` web component (`teml-board.js`), the renderer it wraps (`board.js`: `layout(model)`, `mountBoard(element, model)`, and `toSVG(model)`, which also runs in Node), the ER diagram (`er.js`), its styles (`board.css`, plus the colour tokens in `tokens.css` that pages share) and its toolbar. |
 | `highlight.mjs` | Syntax colours for the viewer's editor: `highlight(text, names(model))` returns the source as HTML, one span per token. Element names are tinted like their stickies on the board, defined or referenced. No file or DOM access. |
 | `epics.mjs` | Epics, kept in slice metadata as `meta: { Epic: … }`: `epics(model)` lists them, `showEpic(model, epic)` keeps one epic's slices, and `tagSlices(text, names, epic)` writes the key into a document as text edits that keep its layout and comments. No file or DOM access. |
-| `build-cli.mjs` | Bundles `teml.mjs` and its dependencies into one file, `out/teml.mjs`, that runs on Node 18 or later with nothing installed. |
-| `validate.mjs` | Checks documents against a JSON Schema, such as [`schema/teml-alpha-003.schema.json`](spec/schema/teml-alpha-003.schema.json), with line numbers. This covers structure only. |
+| `start-slice.mjs` | Starts a slice from one sentence, for the viewer: `planSlice(words, model)` names the screen, command and event, and `addSlice(text, plan, words)` writes it into the document. Rule-based, no AI. No file or DOM access. |
+| `auth/github-auth.mjs` | The small sign-in service for the TEML GitHub App, which lets the viewer open models from GitHub. |
 | `board-data.mjs` | Reads a TEML file for a page: its source, its name, and the facts line for the page header. |
-| `test/` | Tests for `teml-core.mjs` and the board layout. Each broken file in `test/fixtures/` lists the errors it must produce in `# expect:` comments. |
-| `board/` | The `<teml-board>` web component (`teml-board.js`), the renderer it wraps (`board.js`: `layout(model)`, `mountBoard(element, model)`, and `toSVG(model)`, which also runs in Node), the ER diagram (`er.js`), its styles (`board.css`, plus the colour tokens in `tokens.css` that pages share) and its toolbar. |
+| `teml-render.mjs` + `build-render.mjs` | `teml-render` draws a model's board as SVG from the command line, and its bundler writes `out/teml-render.mjs`. See [The teml command](#the-teml-command). |
+| `test/render.test.mjs` | Tests for `teml-render`. |
 | `bundle.mjs` + `build.mjs` | Bundle `<teml-board>` and the YAML parser into one script with esbuild. |
 | `build-board.mjs` + `board-template.html` | Writes a self-contained HTML page with one model's board. |
 | `build-demos.mjs` + `demo-template.html` | Writes a demo page with a tab per feature example (`spec/Examples/features/`) and the hotel model. teml.org/demos is this page, copied in by the site's sync script. |
-| `build-site.mjs` | Builds tools.teml.org into `out/site/`: the viewer as `index.html`, plus `teml-board.js`. |
 | `build-viewer.mjs` + `viewer-template.html` | Writes the viewer: a self-contained page with an editor beside the board and the spec's examples built in. |
+| `build-site.mjs` | Builds tools.teml.org into `out/site/`: the viewer as `index.html`, plus `teml-board.js`, the bundled `teml.mjs` from `core/`, and the bundled `teml-render.mjs`. |
 | `page.mjs` + `page.css` | Fill a page template with the page styles, the bundled `<teml-board>` script and the page's data. |
+| `test/` | Tests for the board layout, the ER diagram, wireframes, highlighting, epics, starting slices and sign-in. |
 
 ## Usage
 
@@ -57,32 +72,35 @@ npm run site       # writes out/site/, tools.teml.org
 
 `validate` and `check` exit non-zero when a file has errors (sketch warnings don't count). CI runs them, the tests and the build on every PR (`.github/workflows/check.yml`).
 
-To draw another model, run `node build-board.mjs path/to/model.teml.yaml out/model.html [SliceToSelect]`.
+To draw another model, run `node viewer/build-board.mjs path/to/model.teml.yaml out/model.html [SliceToSelect]`.
 
 ## The teml command
 
-`teml.mjs` checks documents and draws boards from the command line. tools.teml.org serves it bundled, so CI anywhere can run it with only Node 18 or later:
+`teml.mjs` checks documents and compares versions of a model from the command line, and `teml-render.mjs` draws boards. tools.teml.org serves both bundled, so CI anywhere can run them with only Node 18 or later:
 
 ```sh
 curl -fsSLO https://tools.teml.org/teml.mjs
+curl -fsSLO https://tools.teml.org/teml-render.mjs
 node teml.mjs check model.teml.yaml              # problems as file:line, exits 1 on any error
-node teml.mjs render model.teml.yaml -o board.svg  # the board, as the SVG export button draws it
 node teml.mjs diff old.teml.yaml model.teml.yaml  # the changes as Markdown, with board links
 node teml.mjs version                            # the build's commit and the TEML version
+node teml-render.mjs model.teml.yaml -o board.svg  # the board, as the SVG export button draws it
 ```
 
-`check` prints one line per problem, `model.teml.yaml:18: error E3 slices.AddRoom.agg: no aggs entry named Nope`, then a count per file. Sketch warnings don't fail it. `render` writes to stdout without `-o`, prints problems to stderr, and still draws a document with errors; only YAML it can't read stops it. Bad usage exits 2.
+`check` prints one line per problem, `model.teml.yaml:18: error E3 slices.AddRoom.agg: no aggs entry named Nope`, then a count per file. Sketch warnings don't fail it. `teml-render` writes to stdout without `-o`, prints problems to stderr, and still draws a document with errors; only YAML it can't read stops it. Bad usage exits 2.
 
 `diff` compares two versions of a model, such as a PR's base and head (`git show origin/main:model.teml.yaml > old.teml.yaml`). Slices are matched by name: it lists those added and removed, and for each changed one the status, whether it is marked existing, its `meta` entries, the trigger, aggregate, command, events, view updates, readers and specs that changed, with the reason when a slice is declined. For a command, an event, a view update, a type, an aggregate or a view, it names the props added (with their types), removed, or given a new type. It also lists elements added, removed or changed in the other sections, and whether the slices' order changed. Use `/dev/null` for a side that doesn't exist. Each version gets a link that opens its board in the viewer at tools.teml.org, carrying the whole model in the link. The "after" link carries the base version too, so the viewer marks what changed. A link that would pass 30,000 characters drops the base, or, if still too long, is left out. The hotel example's plain link is about 3,800.
 
 A model split across files (spec §3.2) is given by its root file: each command reads the parts its `include` lists from beside it, and names the part a problem is in (`parts/booking.teml.yaml:12: error E3 …`). A part given on its own is read as a sketch. `diff` links a model with parts as one merged document, without comments, since a link carries one file.
 
-The served file is always the latest build of `main`. In this repo, `node teml.mjs` runs the same command from source.
+`teml-render` is separate because the board renderer is under the viewer's license (FSL), while `teml` is Apache 2.0. `teml render` prints where to get it.
+
+The served files are always the latest build of `main`. In this repo, `node core/teml.mjs` and `node viewer/teml-render.mjs` run the same commands from source.
 
 ## teml-core
 
 ```js
-import { parse } from "./teml-core.mjs";
+import { parse } from "./core/teml-core.mjs";
 const { data, model, problems, lineAt, include, elements, elementAt } = parse(text, { parts });
 ```
 
@@ -191,3 +209,13 @@ A framework-free web component. One script, with the YAML parser bundled in, is 
 - **Wireframes in share links.** A share link carries the model only, so relative wireframes show as their paths. A model with parts in subfolders, shared as one merged document, keeps each wireframe's path as written in its part.
 - **Approximate checks.** Spec instance values are checked only for names and top-level props, not types.
 - **Loads fonts from the web.** The page uses Google Fonts, with system fonts as a fallback.
+
+## License
+
+Two folders, two licenses; see [LICENSE.md](LICENSE.md).
+
+- **`core/`: the checker and the `teml` command** (`teml-core.mjs`, `diff.mjs`, `validate.mjs`, `teml.mjs`): open source under the [Apache License 2.0](core/LICENSE).
+- **`viewer/`: the board renderer, `<teml-board>` and the viewer:** the [Functional Source License 1.1, ALv2 Future License](viewer/LICENSE.md) (FSL-1.1-ALv2). You can use it for anything except offering a competing commercial product or service, and each version becomes Apache 2.0 two years after it is released.
+- **Everything else** at the top level (build setup, Docker, deploy, CI) is under the FSL too.
+
+Copyright 2024-2026 Marc Talcott.
