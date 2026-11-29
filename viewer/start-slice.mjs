@@ -1,5 +1,5 @@
 // SPDX-FileCopyrightText: 2024-2026 Marc Talcott
-// SPDX-License-Identifier: FSL-1.1-ALv2
+// SPDX-License-Identifier: Apache-2.0
 // Starting a slice from one sentence (teml-tools#40). Rule-based, no AI: the words are read as
 //   "Customer places an order"  someone does something: a screen for that actor, or their automation,
 //   "Place order", "PlaceOrder" a command, or

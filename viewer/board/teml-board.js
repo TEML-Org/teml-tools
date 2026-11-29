@@ -1,5 +1,5 @@
 // SPDX-FileCopyrightText: 2024-2026 Marc Talcott
-// SPDX-License-Identifier: FSL-1.1-ALv2
+// SPDX-License-Identifier: Apache-2.0
 // <teml-board>: draws a TEML document as an Event Modeling board. Bundled with the
 // YAML parser into one teml-board.js (see bundle.mjs), so a page needs one <script>.
 //

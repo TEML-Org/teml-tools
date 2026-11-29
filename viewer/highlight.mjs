@@ -1,5 +1,5 @@
 // SPDX-FileCopyrightText: 2024-2026 Marc Talcott
-// SPDX-License-Identifier: FSL-1.1-ALv2
+// SPDX-License-Identifier: Apache-2.0
 // Syntax colours for TEML source, for the viewer's editor. highlight(text, names) returns HTML
 // with one <span class="…"> per token, line for line with the text, to draw under a textarea.
 // names(model) maps each element's name to its kind, so a name is tinted like its sticky on the

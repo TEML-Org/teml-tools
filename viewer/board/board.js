@@ -1,5 +1,5 @@
 // SPDX-FileCopyrightText: 2024-2026 Marc Talcott
-// SPDX-License-Identifier: FSL-1.1-ALv2
+// SPDX-License-Identifier: Apache-2.0
 // Event Modeling board renderer for the model from teml-core.mjs (see the README).
 // layout(M) places every sticky and has no DOM access, so it can be tested in Node.
 // mountBoard(root, M, opts) draws into `root`, which must contain .scroller > .board,

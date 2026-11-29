@@ -1,5 +1,5 @@
 // SPDX-FileCopyrightText: 2024-2026 Marc Talcott
-// SPDX-License-Identifier: FSL-1.1-ALv2
+// SPDX-License-Identifier: Apache-2.0
 // Usage: node viewer/build-board.mjs <file.teml.yaml> <out.html> [slice to select first]
 import { boardData } from "./board-data.mjs";
 import { page } from "./page.mjs";

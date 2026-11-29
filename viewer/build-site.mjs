@@ -1,5 +1,5 @@
 // SPDX-FileCopyrightText: 2024-2026 Marc Talcott
-// SPDX-License-Identifier: FSL-1.1-ALv2
+// SPDX-License-Identifier: Apache-2.0
 // Builds tools.teml.org into one folder: the viewer at /, /teml-board.js for pages that
 // embed boards, /teml.mjs, the teml command for CI, and /teml-render.mjs,
 // which draws boards as SVG. Usage: node viewer/build-site.mjs [out/site]

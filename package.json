@@ -4,7 +4,7 @@
   "private": true,
   "description": "Tools for TEML: teml-core (parse, check, model), schema validation, the <teml-board> web component and the viewer.",
   "type": "module",
-  "license": "SEE LICENSE IN LICENSE.md",
+  "license": "Apache-2.0",
   "scripts": {
     "validate": "node core/validate.mjs spec/schema/teml-alpha-003.schema.json spec/Examples/user-compliant.teml.yaml spec/Examples/hotel.teml.yaml spec/Examples/features/*.yaml spec/Examples/hotel-split/hotel.teml.yaml",
     "check": "node core/teml.mjs check spec/Examples/*.teml.yaml spec/Examples/features/*.yaml spec/Examples/hotel-split/hotel.teml.yaml",

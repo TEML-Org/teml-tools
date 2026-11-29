@@ -1,5 +1,5 @@
 // SPDX-FileCopyrightText: 2024-2026 Marc Talcott
-// SPDX-License-Identifier: FSL-1.1-ALv2
+// SPDX-License-Identifier: Apache-2.0
 // Fills a page template with the page CSS, the bundled <teml-board> script, and page values.
 import fs from "fs";
 import { bundle } from "./bundle.mjs";

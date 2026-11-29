@@ -1,5 +1,5 @@
 // SPDX-FileCopyrightText: 2024-2026 Marc Talcott
-// SPDX-License-Identifier: FSL-1.1-ALv2
+// SPDX-License-Identifier: Apache-2.0
 // Reads a TEML file for a page: its source, its name, and the facts line for its header.
 import fs from "fs";
 import { parse } from "../core/teml-core.mjs";

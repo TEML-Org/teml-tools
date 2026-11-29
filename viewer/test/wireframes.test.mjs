@@ -1,5 +1,5 @@
 // SPDX-FileCopyrightText: 2024-2026 Marc Talcott
-// SPDX-License-Identifier: FSL-1.1-ALv2
+// SPDX-License-Identifier: Apache-2.0
 // Tests for wireframes (spec §10.2, §12.5, §12.6, C.4): the core's checks and model, where a
 // relative path leads, the board's thumbnails, the diff, and the images a page builds in.
 import { test } from "node:test";

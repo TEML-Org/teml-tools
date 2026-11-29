@@ -1,5 +1,5 @@
 // SPDX-FileCopyrightText: 2024-2026 Marc Talcott
-// SPDX-License-Identifier: FSL-1.1-ALv2
+// SPDX-License-Identifier: Apache-2.0
 // Builds one page with a board per feature example. Usage: node viewer/build-demos.mjs <out.html>
 import { boardData, wireframes } from "./board-data.mjs";
 import { page } from "./page.mjs";

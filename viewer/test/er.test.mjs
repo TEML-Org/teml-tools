@@ -1,5 +1,5 @@
 // SPDX-FileCopyrightText: 2024-2026 Marc Talcott
-// SPDX-License-Identifier: FSL-1.1-ALv2
+// SPDX-License-Identifier: Apache-2.0
 // Tests for the ER diagram's model, focus and layout in board/er.js.
 import { test } from "node:test";
 import assert from "node:assert/strict";

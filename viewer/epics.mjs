@@ -1,5 +1,5 @@
 // SPDX-FileCopyrightText: 2024-2026 Marc Talcott
-// SPDX-License-Identifier: FSL-1.1-ALv2
+// SPDX-License-Identifier: Apache-2.0
 // Epics: a group of slices a project owner asked for, kept in each slice's metadata (spec §12.7)
 // as meta: { Epic: Online booking }. Nothing in the spec changes; the key is matched without case.
 // epics(M) lists them, showEpic(M, epic) keeps only one epic's slices for the board, and
