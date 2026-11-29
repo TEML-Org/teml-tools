@@ -6,7 +6,7 @@
   "type": "module",
   "license": "Apache-2.0",
   "scripts": {
-    "validate": "node core/validate.mjs spec/schema/teml-alpha-003.schema.json spec/Examples/user-compliant.teml.yaml spec/Examples/hotel.teml.yaml spec/Examples/returns.teml.yaml spec/Examples/clinic.teml.yaml spec/Examples/features/*.yaml spec/Examples/hotel-split/hotel.teml.yaml",
+    "validate": "node core/validate.mjs spec/schema/teml-beta-001.schema.json spec/Examples/user-compliant.teml.yaml spec/Examples/hotel.teml.yaml spec/Examples/returns.teml.yaml spec/Examples/clinic.teml.yaml spec/Examples/features/*.yaml spec/Examples/hotel-split/hotel.teml.yaml",
     "check": "node core/teml.mjs check spec/Examples/*.teml.yaml spec/Examples/features/*.yaml spec/Examples/hotel-split/hotel.teml.yaml",
     "conformance": "node spec/scripts/conformance.mjs node core/teml.mjs check",
     "cli": "mkdir -p out && node core/build-cli.mjs out/teml.mjs",
