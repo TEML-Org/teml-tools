@@ -1,6 +1,6 @@
 # Deployment: tools.teml.org
 
-The same pipeline as the Ezley UIs: **Docker image (static site → nginx) → GHCR → Helm → AKS**.
+The pipeline: **Docker image (static site → nginx) → GHCR → Helm → AKS**.
 Every push to `main`, or a manual run of **Build and Deploy**, builds
 `ghcr.io/teml-org/teml-tools:sha-<sha>` and runs `helm upgrade --install` into the
 **`teml-tools`** namespace. There is one environment; the site is public. Signing in is only for
@@ -15,11 +15,11 @@ The image runs the tests, then `npm run site`, which writes:
 
 ## One-time setup
 
-Done on 2026-10-05 for the `ezley-test-aks` cluster; repeat these for another cluster.
+Done once per cluster (first on 2026-10-05); repeat these for another cluster.
 
 1. **Namespace:** `kubectl create namespace teml-tools`.
-2. **`ghcr-pull` image-pull secret:** copied from `ezley-ops-test`, which holds the same GHCR
-   credentials (or create one with a token that can read packages):
+2. **`ghcr-pull` image-pull secret:** a token that can read packages from GHCR (or copy an
+   existing pull secret with the same credentials from another namespace):
    ```sh
    kubectl -n teml-tools create secret docker-registry ghcr-pull \
      --docker-server=ghcr.io --docker-username=<gh-user> --docker-password=<gh-PAT-read:packages>

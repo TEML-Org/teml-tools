@@ -6,7 +6,7 @@ These tools started in `tools/prototype` of [TEML-Org/Teml-spec](https://github.
 
 ## tools.teml.org
 
-`npm run site` builds the public site into `out/site/`: the viewer at `/`, `teml-board.js` for other pages to embed, and `teml.mjs`, the teml command. It runs on the Ezley AKS cluster: every push to `main` builds a container (`Dockerfile`, nginx) and deploys it with Helm (`.github/workflows/deploy.yml`, `deploy/helm/teml-tools`). One-time setup and checks are in [`deploy/DEPLOYMENT.md`](deploy/DEPLOYMENT.md). teml.org/demos is still built here and copied into the teml.org site by its sync script.
+`npm run site` builds the public site into `out/site/`: the viewer at `/`, `teml-board.js` for other pages to embed, and `teml.mjs`, the teml command. It runs on an AKS cluster: every push to `main` builds a container (`Dockerfile`, nginx) and deploys it with Helm (`.github/workflows/deploy.yml`, `deploy/helm/teml-tools`). One-time setup and checks are in [`deploy/DEPLOYMENT.md`](deploy/DEPLOYMENT.md). teml.org/demos is still built here and copied into the teml.org site by its sync script.
 
 ## The spec
 
