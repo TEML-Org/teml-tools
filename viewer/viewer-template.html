@@ -1121,10 +1121,11 @@ function sayLinks(text, links) {
 }
 addEventListener("keydown", e => { if ((e.metaKey || e.ctrlKey) && !e.altKey && e.key.toLowerCase() === "s") { e.preventDefault(); save(); } });
 
-// ---- ways in: examples, a file, drag and drop, ?src=<url>, and a share link (#m=…) ----
+// ---- ways in: examples, ?example=<key>, a file, drag and drop, ?src=<url>, and a share link (#m=…) ----
+const loadExample = ex => { load(ex.source, ex.file, null, ex.parts, false, ex.assets && (key => ex.assets[key] ?? null)); setFile(""); };
 examples.addEventListener("change", () => {
   const ex = D.examples.find(e => e.key === examples.value);
-  if (ex && keepEdits()) { load(ex.source, ex.file, null, ex.parts, false, ex.assets && (key => ex.assets[key] ?? null)); setFile(""); saveDraft(); }
+  if (ex && keepEdits()) { loadExample(ex); saveDraft(); }
   examples.value = "";
 });
 // Chrome and Edge hand back the files themselves, so Save can write to the one opened.
@@ -1205,6 +1206,14 @@ async function fromLocation() {
     }
     catch { say("That share link is damaged, so the hotel example is shown instead."); }
   }
+  // A link can open one of the spec's examples, built in with its wireframes: ?example=clinic.
+  const key = new URLSearchParams(location.search).get("example"), ex = !m && key && D.examples.find(e => e.key === key);
+  if (ex) {
+    loadExample(ex);
+    return sayLinks(`Opened the ${ex.title.replace(/ \(.*\)$/, "")} example from the TEML spec. Click a slice to see its details.${draftNote()} `,
+      [["See its TEML in the spec", `https://github.com/TEML-Org/Teml-spec/blob/main/Examples/${ex.file}`]]);
+  }
+  if (key && !m) say(`There is no example called ${key}, so the hotel example is shown instead.`);
   const url = new URLSearchParams(location.search).get("src");
   if (url && !m) {
     try {

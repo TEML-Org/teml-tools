@@ -58,6 +58,15 @@ const DEMOS = [
     ],
   },
   {
+    key: "triggers", tab: "Several triggers", file: ex("features/several-triggers.teml.yaml"), select: "OpenTicket",
+    title: "One command, several triggers",
+    intro: "A command can be issued from more than one place. Here a support ticket is opened from the customer's help page, from an agent's console when a customer phones, and by the email gateway when a customer writes in. It is still one command and one event, so it is one slice.",
+    notice: [
+      "<b>Open Ticket</b> has three triggers, each in its own lane, and each with its own arrow to the command.",
+      "Click the slice to see its triggers listed in the details.",
+    ],
+  },
+  {
     key: "hotel", tab: "Full model: hotel", file: ex("hotel.teml.yaml"), select: "RecordPayment",
     title: "Everything together: the hotel",
     intro: "The classic Event Modeling hotel example, with four actors, five view slices, two automations, and a payment provider that calls our API.",
@@ -67,9 +76,34 @@ const DEMOS = [
       "<b>Record Payment</b> is triggered by the provider's webhook. Its events update <b>Confirmations To Send</b>, which the Confirmation Emailer works from.",
     ],
   },
+  {
+    key: "returns", tab: "Full model: store returns", file: ex("returns.teml.yaml"), select: "InspectReturn",
+    title: "Store returns",
+    intro: "Returns for an online store whose ordering is already built. A customer returns part of an order, the carrier brings it back, the warehouse inspects it, and the payment provider refunds it.",
+    notice: [
+      "Ordering is marked <b>existing</b>: it is already built. Everything after it is new.",
+      "Two external systems call our API: the <b>Carrier</b> (deliveries and return labels) and the <b>Payment Provider</b> (refunds).",
+      "<b>Inspect Return</b> has two possible events: the return is approved, or flagged for support to decide.",
+      "Two automations work from to-do lists: one asks for return labels, one issues refunds.",
+    ],
+  },
+  {
+    key: "clinic", tab: "Full model: clinic", file: ex("clinic.teml.yaml"), select: "BookAppointment",
+    title: "Clinic appointments",
+    intro: "Patients book online, get a text reminder, check in at the front desk and see a doctor. Three actors each have their own screens, and the front desk's console looks different in each slice that uses it.",
+    notice: [
+      "<b>Book Appointment</b> is issued from two screens: the patient's booking page and the front desk console.",
+      "Click the <b>Front Desk Console</b> stickies: the day's schedule, the check-in dialog and the follow-ups list are each the screen's wireframe in that slice.",
+      "An <b>SMS Gateway</b> calls our API when a patient confirms by text, and two scheduled automations send reminders and mark no-shows.",
+    ],
+  },
 ];
 // Each example's wireframes are built in, by their path from the example's folder.
-const data = DEMOS.map(({ file, ...d }) => { const { source, file: name, facts } = boardData(file); return { ...d, source, file: name, facts, assets: wireframes(file) }; });
+// path: the file in the spec's Examples folder, for its link on GitHub.
+const data = DEMOS.map(({ file, ...d }) => {
+  const { source, file: name, facts } = boardData(file);
+  return { ...d, source, file: name, path: file.split("/spec/Examples/").pop(), facts, assets: wireframes(file) };
+});
 const out = process.argv[2] ?? "out/demos.html";
 fs.writeFileSync(out, page("demo-template.html", { DATA: data }));
 console.log("wrote", out, fs.statSync(out).size, "bytes");

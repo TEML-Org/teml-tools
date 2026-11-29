@@ -2,6 +2,7 @@
 // SPDX-License-Identifier: Apache-2.0
 // Writes the viewer: one self-contained page with the editor, the board and the spec's
 // examples built in. Usage: node viewer/build-viewer.mjs [out/viewer/index.html]
+// Each example's key opens it from a link, as ?example=<key>; the demo page uses the same keys.
 import fs from "fs";
 import path from "path";
 import { buildSync } from "esbuild";
@@ -11,12 +12,15 @@ import { wireframes } from "./board-data.mjs";
 const ex = f => new URL("../spec/Examples/" + f, import.meta.url).pathname;
 const EXAMPLES = [
   ["hotel", "Hotel (full model)", "hotel.teml.yaml"],
+  ["returns", "Store returns (full model)", "returns.teml.yaml"],
+  ["clinic", "Clinic appointments (full model)", "clinic.teml.yaml"],
   ["hotel-split", "Hotel (split across files)", "hotel-split/hotel.teml.yaml"],
   ["actors", "Actors and screens", "features/actors-and-screens.teml.yaml"],
   ["views", "View slices", "features/view-slices.teml.yaml"],
   ["systems", "External system", "features/external-system.teml.yaml"],
   ["existing", "Existing and new slices", "features/existing-slices.teml.yaml"],
   ["wireframes", "Wireframes", "features/wireframes.teml.yaml"],
+  ["triggers", "Several triggers", "features/several-triggers.teml.yaml"],
   ["user", "User (compliant)", "user-compliant.teml.yaml"],
   ["sketch", "User (sketch)", "user-sketch.teml.yaml"],
 ].map(([key, title, file]) => ({ key, title, file, source: fs.readFileSync(ex(file), "utf8") }));
