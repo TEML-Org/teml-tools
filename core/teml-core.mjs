@@ -23,6 +23,21 @@ export const VERSIONS = ["teml.org/v-alpha-003"];
 const PRIM = new Set(["g", "s", "int", "dec", "bool", "date", "dt", "any"]);
 const LISTS = ["types", "actors", "screens", "systems", "automations", "aggs", "views", "slices"];
 const CHANGE_KEYS = ["agg", "trigger", "command", "events", "views"];
+const VIEW_KEYS = ["view", "readBy"];
+// The keys each mapping may have (§3.1); any other key is E10, unless it is an extension key (x-…).
+// Property maps (§6.1) are checked apart: their keys are property names, and they take no extension keys.
+const KEYS = {
+  document: ["apiVersion", "metadata", "include", ...LISTS],
+  metadata: ["name", "description", "version"],
+  actors: ["description"],
+  screens: ["actor", "description", "wireframe"],
+  systems: ["description"],
+  automations: ["description", "schedule"],
+  slice: [...CHANGE_KEYS, ...VIEW_KEYS, "meta", "status", "existing", "userStory", "description", "specs"],
+  spec: ["name", "given", "when", "then"],
+};
+const PROP_NAME = /^[A-Za-z_][A-Za-z0-9_]*$/;
+const isExtension = k => k.startsWith("x-");
 const isMap = v => v !== null && typeof v === "object" && !Array.isArray(v);
 // A named list item is a single-key mapping, or (in a sketch) a bare name.
 const entry = o => (typeof o === "string" ? [o, null] : isMap(o) && Object.keys(o).length === 1 ? Object.entries(o)[0] : null);
@@ -148,9 +163,11 @@ function merge(data, parts, origin, report, problems) {
     if (!isMap(part)) return problems.push({ level, code: "E8", where: "", message: "a part is a mapping of sections", ...src.at([]) });
     for (const k of ["apiVersion", "metadata", "include"])
       if (k in part) problems.push({ level, code: "E8", where: k, message: "only the root file can have this", ...src.at([k]) });
+    for (const k of Object.keys(part))
+      if (!KEYS.document.includes(k) && !isExtension(k)) problems.push({ level, code: "E10", where: k, message: `unknown key ${k}`, ...src.at([k]) });
     for (const k of LISTS) {
       if (part[k] === undefined) continue;
-      if (!Array.isArray(part[k])) { problems.push({ level, code: "E5", where: k, message: "must be a list", ...src.at([k]) }); continue; }
+      if (!Array.isArray(part[k])) { problems.push({ level, code: "E9", where: k, message: "must be a list", ...src.at([k]) }); continue; }
       if (data[k] !== undefined && !Array.isArray(data[k])) continue;
       data[k] = [...(data[k] ?? []), ...part[k]];
       part[k].forEach((_, i) => origin[k].push({ src, i, file: p }));
@@ -165,7 +182,14 @@ function check(js, report) {
   const err = (code, path, msg) => void report("error", code, path, msg);
   const warn = (code, path, msg) => void report("warning", code, path, msg);
   const E = compliant ? err : warn;
-  const listAt = (v, path) => (v === undefined || Array.isArray(v) ? v ?? [] : (E("E5", path, "must be a list"), []));
+  const listAt = (v, path) => (v === undefined || Array.isArray(v) ? v ?? [] : (E("E9", path, "must be a list"), []));
+  // E10 for each key of o that kind doesn't define (§3.1). story was folded into meta (§12.7).
+  const knownKeys = (o, kind, path) => {
+    if (isMap(o)) for (const k of Object.keys(o)) if (!KEYS[kind].includes(k) && !isExtension(k))
+      E("E10", [...path, k], k === "story" && kind === "slice" ? `story is now written in meta, as meta: { Story: ${typeof o.story === "string" ? o.story : "…"} }` : `unknown key ${k}`);
+  };
+  knownKeys(js, "document", []);
+  knownKeys(js.metadata, "metadata", ["metadata"]);
   if (compliant && !VERSIONS.includes(js.apiVersion)) err("E1", ["apiVersion"], `unsupported apiVersion ${js.apiVersion}`);
   if (compliant && !js.metadata?.name) err("E1", ["metadata", "name"], "missing");
 
@@ -173,23 +197,24 @@ function check(js, report) {
   const reg = Object.fromEntries(LISTS.map(k => [k, new Map()]));
   for (const kind of LISTS) listAt(js[kind], [kind]).forEach((item, i) => {
     const e = entry(item);
-    if (!e) return E("E5", [kind, i], "expected a single-key mapping from a name to its body");
+    if (!e) return E("E9", [kind, i], "expected a single-key mapping from a name to its body");
     const seg = { i, name: e[0], bare: typeof item === "string" };
     if (reg[kind].has(e[0])) E("E2", [kind, seg], `duplicate ${kind} name`);
     reg[kind].set(e[0], { body: e[1], seg });
   });
   const body = (kind, name) => reg[kind].get(name)?.body;
   const used = new Set();
-  // E5 for a trigger or reader of the wrong shape; returns the kind it names, or null.
+  // E9 for a trigger or reader of the wrong shape, E10 for a key it doesn't have; returns the kind it names, or null.
   const refShape = (o, kinds, where) => {
     const expected = `expected one of ${kinds.map(k => k + ":").join(", ").replace(/, ([^,]*)$/, " or $1")}`;
-    if (!isMap(o)) return E("E5", where, expected), null;
+    if (!isMap(o)) return E("E9", where, expected), null;
     const kind = refKind(o, kinds);
-    if (!kind) return E("E5", where, expected), null;
-    for (const k of Object.keys(o)) if (k !== kind && k !== "wireframe") E("E5", [...where, k], kinds.includes(k) ? `only one of ${kinds.join(", ")}` : `unknown key ${k}`);
+    if (!kind) return E("E9", where, expected), null;
+    for (const k of Object.keys(o)) if (k !== kind && k !== "wireframe" && !isExtension(k))
+      kinds.includes(k) ? E("E9", [...where, k], `only one of ${kinds.join(", ")}`) : E("E10", [...where, k], `unknown key ${k}`);
     if ("wireframe" in o) {
-      if (kind !== "screen") E("E5", [...where, "wireframe"], "only a screen has a wireframe");
-      else if (typeof o.wireframe !== "string") E("E5", [...where, "wireframe"], "must be text: a URL or a relative path");
+      if (kind !== "screen") E("E9", [...where, "wireframe"], "only a screen has a wireframe");
+      else if (typeof o.wireframe !== "string") E("E9", [...where, "wireframe"], "must be text: a URL or a relative path");
     }
     return kind;
   };
@@ -210,7 +235,8 @@ function check(js, report) {
     if (!isMap(node)) return E("E4", path, "props must be a map");
     for (const [p, v] of Object.entries(node)) {
       const k = [...path, p];
-      if (typeof v === "string") typeOk(v, k);
+      if (!PROP_NAME.test(p)) E("E10", k, isExtension(p) ? "a property map takes no extension keys" : `${p} is not a property name`);
+      else if (typeof v === "string") typeOk(v, k);
       else if (v == null) E("E4", k, "no type");
       else if (Array.isArray(v)) E("E4", k, "write a list type as T[]");
       else checkProps(v, k);
@@ -223,6 +249,7 @@ function check(js, report) {
   }
   for (const k of ["aggs", "views"]) for (const { body: b, seg } of reg[k].values()) checkProps(b, [k, seg]);
   for (const { body: b, seg } of reg.screens.values()) if (b?.actor !== undefined) resolve(b.actor, "actors", ["screens", seg, "actor"]);
+  for (const k of ["actors", "screens", "systems", "automations"]) for (const { body: b, seg } of reg[k].values()) knownKeys(b, k, [k, seg]);
 
   // Slices
   const events = new Map(), commands = new Map(), kinds = new Map();
@@ -230,16 +257,16 @@ function check(js, report) {
   for (const [sname, { body: s, seg }] of reg.slices) {
     const w = ["slices", seg];
     if (!isMap(s)) { E("E5", w, "a slice needs a body"); continue; }
+    knownKeys(s, "slice", w);
     if (s.status === "Declined" && !s.description) warn("W5", [...w, "status"], "is declined, but has no description saying why");
-    if ("existing" in s && typeof s.existing !== "boolean") E("E5", [...w, "existing"], "must be true or false");
-    if ("userStory" in s && typeof s.userStory !== "string") E("E5", [...w, "userStory"], "must be text");
+    if ("existing" in s && typeof s.existing !== "boolean") E("E9", [...w, "existing"], "must be true or false");
+    if ("userStory" in s && typeof s.userStory !== "string") E("E9", [...w, "userStory"], "must be text");
     // §12.7: meta maps free keys to text, numbers or true/false. story was folded into it.
     if ("meta" in s) {
-      if (!isMap(s.meta)) E("E5", [...w, "meta"], "must be a mapping of names to values");
+      if (!isMap(s.meta)) E("E9", [...w, "meta"], "must be a mapping of names to values");
       else for (const [k, v] of Object.entries(s.meta))
-        if (v === null || typeof v === "object") E("E5", [...w, "meta", k], "must be text, a number or true/false");
+        if (v === null || typeof v === "object") E("E9", [...w, "meta", k], "must be text, a number or true/false");
     }
-    if ("story" in s) E("E5", [...w, "story"], `story is now written in meta, as meta: { Story: ${typeof s.story === "string" ? s.story : "…"} }`);
     const isChange = "events" in s, isView = "view" in s;
     if (isChange === isView) { E("E5", w, `must have either events (change slice) or a view (view slice)${isChange ? ", not both" : ""}`); continue; }
 
@@ -256,6 +283,7 @@ function check(js, report) {
       continue;
     }
 
+    if ("readBy" in s) E("E5", [...w, "readBy"], "change slices cannot have this key");
     if ("agg" in s) resolve(s.agg, "aggs", [...w, "agg"]);
     let byAutomation = null;
     if (s.trigger !== undefined) {
@@ -265,7 +293,7 @@ function check(js, report) {
       else if (kind === "system") resolve(t.system, "systems", [...where, "system"]);
     }
     const ce = s.command === undefined ? [sname, null] : entry(s.command);
-    if (!ce) E("E5", [...w, "command"], "expected a command name or CommandName: props");
+    if (!ce) E("E9", [...w, "command"], "expected a command name or CommandName: props");
     const [cname, cprops] = ce ?? [sname, null];
     commands.set(cname, propKeys(cprops));
     kinds.set(sname, { kind: byAutomation ? "automation" : "change", issuer: byAutomation, command: cname });
@@ -274,17 +302,17 @@ function check(js, report) {
     const evs = listAt(s.events, [...w, "events"]);
     evs.forEach((ev, i) => {
       const e = entry(ev);
-      if (!e) return E("E5", [...w, "events", i], "expected an event name or EventName: props");
+      if (!e) return E("E9", [...w, "events", i], "expected an event name or EventName: props");
       const [en, props] = e, where = [...w, "events", { i, name: en, bare: typeof ev === "string" }];
       if (events.has(en)) E("E2", where, `event ${en} is defined more than once`);
       events.set(en, propKeys(props));
       checkProps(props, where);
     });
-    if (!evs.length) E("E5", [...w, "events"], "must be a non-empty list");
+    if (!evs.length) E("E9", [...w, "events"], "must be a non-empty list");
 
     listAt(s.views, [...w, "views"]).forEach((v, i) => {
       const e = entry(v);
-      if (!e) return E("E5", [...w, "views", i], "expected a view name or ViewName: [props]");
+      if (!e) return E("E9", [...w, "views", i], "expected a view name or ViewName: [props]");
       const where = [...w, "views", { i, name: e[0], bare: typeof v === "string" }];
       const vn = resolve(e[0], "views", where); if (!vn) return;
       viewUpdated.add(vn);
@@ -302,6 +330,7 @@ function check(js, report) {
     listAt(s.specs, ["slices", seg, "specs"]).forEach((sp, i) => {
       const w = ["slices", seg, "specs", i];
       if (!isMap(sp)) return E("E7", w, "a spec is a mapping with a name, given, when and then");
+      knownKeys(sp, "spec", w);
       const said = `spec "${sp.name}": `;
       const check = (inst, allowed, path) => {
         const e = entry(inst);

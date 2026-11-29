@@ -32,16 +32,16 @@ test("a screen trigger or reader carries its wireframe into the model", () => {
   assert.equal(slice(M, "CheckIn").file, null);
 });
 
-test("E5: a wireframe only on a screen, as text, with one kind of trigger or reader", () => {
-  assert.deepEqual(errors(withTrigger("{ automation: Nightly, wireframe: a.png }")).filter(e => e.startsWith("E5")),
-    ["E5 slices.CheckOut.trigger.wireframe: only a screen has a wireframe"]);
-  assert.deepEqual(errors(withTrigger("{ screen: FrontDeskConsole, system: Pms }")).filter(e => e.startsWith("E5")),
-    ["E5 slices.CheckOut.trigger: expected one of screen:, automation: or system:"]);
-  assert.deepEqual(errors(withTrigger("{ screen: FrontDeskConsole, wireframe: 3 }")), ["E5 slices.CheckOut.trigger.wireframe: must be text: a URL or a relative path"]);
-  assert.deepEqual(errors(withTrigger("{ screen: FrontDeskConsole, picture: a.png }")), ["E5 slices.CheckOut.trigger.picture: unknown key picture"]);
-  assert.deepEqual(errors(withTrigger("{ wireframe: a.png }")), ["E5 slices.CheckOut.trigger: expected one of screen:, automation: or system:"]);
+test("E9: a wireframe only on a screen, as text, with one kind of trigger or reader", () => {
+  assert.deepEqual(errors(withTrigger("{ automation: Nightly, wireframe: a.png }")).filter(e => e.startsWith("E9")),
+    ["E9 slices.CheckOut.trigger.wireframe: only a screen has a wireframe"]);
+  assert.deepEqual(errors(withTrigger("{ screen: FrontDeskConsole, system: Pms }")).filter(e => e.startsWith("E9")),
+    ["E9 slices.CheckOut.trigger: expected one of screen:, automation: or system:"]);
+  assert.deepEqual(errors(withTrigger("{ screen: FrontDeskConsole, wireframe: 3 }")), ["E9 slices.CheckOut.trigger.wireframe: must be text: a URL or a relative path"]);
+  assert.deepEqual(errors(withTrigger("{ screen: FrontDeskConsole, picture: a.png }")), ["E10 slices.CheckOut.trigger.picture: unknown key picture"]);
+  assert.deepEqual(errors(withTrigger("{ wireframe: a.png }")), ["E9 slices.CheckOut.trigger: expected one of screen:, automation: or system:"]);
   const reader = source.replace("        - screen: FrontDeskConsole\n          wireframe", "        - automation: Nightly\n          wireframe");
-  assert.ok(errors(reader).includes("E5 slices.ShowArrivals.readBy[0].wireframe: only a screen has a wireframe"));
+  assert.ok(errors(reader).includes("E9 slices.ShowArrivals.readBy[0].wireframe: only a screen has a wireframe"));
 });
 
 test("a reader with a wireframe is still one of the slice's elements, for following the source", () => {
