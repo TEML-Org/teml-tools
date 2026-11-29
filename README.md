@@ -49,7 +49,7 @@ The code is in two folders, each with its own license (see [License](#license)):
 | `build-board.mjs` + `board-template.html` | Writes a self-contained HTML page with one model's board. |
 | `build-demos.mjs` + `demo-template.html` | Writes a demo page with a tab per feature example (`spec/Examples/features/`) and the hotel model. teml.org/demos is this page, copied in by the site's sync script. |
 | `build-viewer.mjs` + `viewer-template.html` | Writes the viewer: a self-contained page with an editor beside the board and the spec's examples built in. |
-| `build-site.mjs` | Builds tools.teml.org into `out/site/`: the viewer as `index.html`, plus `teml-board.js` and the bundled `teml.mjs` from `core/`. |
+| `build-site.mjs` | Builds tools.teml.org into `out/site/`: the viewer as `index.html`, plus `teml-board.js`, the bundled `teml.mjs` from `core/`, and the bundled `teml-render.mjs`. |
 | `page.mjs` + `page.css` | Fill a page template with the page styles, the bundled `<teml-board>` script and the page's data. |
 | `test/` | Tests for the board layout, the ER diagram, wireframes, highlighting, epics, starting slices and sign-in. |
 
