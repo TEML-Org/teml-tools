@@ -7,19 +7,19 @@ file also names its license in an `SPDX-License-Identifier` line at the top.
 
 | Folder | What it holds | License |
 |---|---|---|
-| [`core/`](core/) | The TEML checker and the `teml` command | [Apache License 2.0](core/LICENSE) (open source) |
-| [`viewer/`](viewer/) | The board renderer, the `<teml-board>` web component, and the viewer | [FSL-1.1-ALv2](viewer/LICENSE.md) (source-available) |
+| [`core/`](core/) | The TEML checker and the `teml` command (`check`, `diff`, `version`) | [Apache License 2.0](core/LICENSE) (open source) |
+| [`viewer/`](viewer/) | The board renderer, the `<teml-board>` web component, the viewer, and the `teml-render` command | [FSL-1.1-ALv2](viewer/LICENSE.md) (source-available) |
 | Everything else | Build setup, Docker, deploy, and CI files | [FSL-1.1-ALv2](viewer/LICENSE.md) |
 
 ## `core/`: Apache License 2.0
 
 The checker (`teml-core.mjs`), model comparison (`diff.mjs`), schema validation
-(`validate.mjs`), the `teml` command (`teml.mjs`), its bundler (`build-cli.mjs`), and
-their tests are open source under the [Apache License, Version 2.0](core/LICENSE).
+(`validate.mjs`), file reading for the commands (`files.mjs`), the `teml` command
+(`teml.mjs`), its bundler (`build-cli.mjs`), and their tests are open source under the
+[Apache License, Version 2.0](core/LICENSE). Nothing in `core/` uses code from `viewer/`, so
+the bundled `teml.mjs` contains only Apache-2.0 code (plus the yaml package, below).
 
-The `teml render` command draws boards with the board renderer in
-`viewer/board/board.js`, which is under the FSL. The bundled `teml.mjs` built by
-`core/build-cli.mjs` therefore contains code under both licenses.
+Drawing a board as SVG from the command line is `viewer/teml-render.mjs`, under the FSL.
 
 ## `viewer/`: Functional Source License 1.1, Apache 2.0 Future License
 
@@ -41,7 +41,7 @@ separately under the Apache License 2.0.
 
 ## Third-party code
 
-The bundled files (`teml-board.js`, `teml.mjs`, and the viewer page) include the
+The bundled files (`teml-board.js`, `teml.mjs`, `teml-render.mjs`, and the viewer page) include the
 [yaml](https://github.com/eemeli/yaml) package, Copyright Eemeli Aro, under the ISC
 License.
 
