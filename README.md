@@ -14,7 +14,7 @@ The spec repo is a git submodule at `spec/`, pinned to the commit these tools su
 
 ```sh
 git -C spec fetch && git -C spec checkout <commit>   # usually origin/main
-npm run validate && npm run check && npm test       # then commit the bump in its own PR
+npm run validate && npm run check && npm run conformance && npm test   # then commit the bump in its own PR
 ```
 
 Clone with `git clone --recurse-submodules`, or run `git submodule update --init` after cloning.
@@ -59,6 +59,7 @@ Requires Node 18 or later.
 npm install
 npm run validate   # schema check of the compliant examples
 npm run check      # semantic checks of every .teml.yaml file in spec/Examples/
+npm run conformance  # the spec's conformance suite (spec/conformance/) against the teml command
 npm test           # teml-core and board layout tests, including the broken fixtures
 npm run build      # writes out/teml-board.js, the <teml-board> script
 npm run board      # writes out/hotel-board.html; open it in a browser

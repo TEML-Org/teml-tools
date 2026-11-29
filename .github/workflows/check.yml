@@ -24,6 +24,7 @@ jobs:
       - run: npm ci
       - run: npm run validate
       - run: npm run check
+      - run: npm run conformance
       - run: npm test
       - run: npm run build
       - run: npm run viewer
@@ -54,6 +55,8 @@ jobs:
           node teml.mjs check hotel.teml.yaml
           node teml.mjs render hotel.teml.yaml -o hotel.svg
           head -c 100 hotel.svg
+      - name: The spec's conformance suite against the bundle on Node 18
+        run: node spec/scripts/conformance.mjs node out/teml.mjs check
       - name: Command tests against the bundle on Node 18
         run: TEML_CLI=out/teml.mjs node --test core/test/cli.test.mjs core/test/diff.test.mjs
 
