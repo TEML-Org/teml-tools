@@ -193,3 +193,29 @@ test("elements() of a model split across files name the part, and elementAt find
   assert.deepEqual(r.elementAt(1, "more.teml.yaml"), null);
   assert.deepEqual(r.elementAt(4, "other.teml.yaml"), null);
 });
+
+test("a list of triggers (§12.5): each is in the model and has its own element", () => {
+  const doc = [
+    "apiVersion: teml.org/v-alpha-003",                  // 1
+    "metadata: { name: D }",                             // 2
+    "screens: [{ Web: {} }, { Desk: {} }]",               // 3
+    "systems: [{ Mail: {} }]",                           // 4
+    "slices:",                                           // 5
+    "  - Open:",                                         // 6
+    "      trigger:",                                    // 7
+    "        - screen: Web",                             // 8
+    "        - screen: Desk",                            // 9
+    "          wireframe: desk.svg",                     // 10
+    "        - system: Mail",                            // 11
+    "      events: [{ Opened: { id: g } }]",             // 12
+  ].join("\n");
+  const r = parse(doc);
+  assert.deepEqual(r.problems.filter(p => p.level === "error"), []);
+  assert.deepEqual(r.model.slices[0].triggers, [
+    { kind: "screen", name: "Web" }, { kind: "screen", name: "Desk", wireframe: "desk.svg" }, { kind: "system", name: "Mail" }]);
+  assert.deepEqual(r.elements()[0].filter(s => s.el.startsWith("trig")).map(s => `${s.el} ${s.line}-${s.end}`),
+    ["trig 8-8", "trig:1 9-10", "trig:2 11-11"]);
+  // No trigger is an empty list; one trigger is a list of one in the model.
+  assert.deepEqual(parse("slices:\n  - A:\n      events: [Did]\n").model.slices[0].triggers, []);
+  assert.deepEqual(parse("slices:\n  - A:\n      trigger: { screen: S }\n      events: [Did]\n").model.slices[0].triggers, [{ kind: "screen", name: "S" }]);
+});

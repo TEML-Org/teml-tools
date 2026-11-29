@@ -93,7 +93,7 @@ export function findSlices(M, query, limit = 8) {
   const parts = s => [...(s.kind === "view"
     ? [["Read model", s.view], ...s.readBy.map(r => [kindName(r.kind), r.name])]
     : [["Command", s.command.name], ...s.events.map(e => ["Event", e.name]), ...s.views.map(v => ["Read model", v.name]),
-      ...(s.trigger ? [[kindName(s.trigger.kind), s.trigger.name]] : [])]).map(([k, n]) => [k, n, spaced(n)]),
+      ...s.triggers.map(t => [kindName(t.kind), t.name])]).map(([k, n]) => [k, n, spaced(n)]),
     ...(s.meta ?? []).map(m => [m.key, m.value, m.value])];
   const scored = M.slices.map((s, index) => {
     const n = norm(s.name);
@@ -150,9 +150,10 @@ export function layout(M, { thumbs = false } = {}) {
       s.readBy.forEach((r, k) => edges.push({ a: v, b: put({ id: `${i}:read:${k}`, kind: r.kind, name: r.name, slice: i, ref: r }, triggerLane(r), 1), t: "read" }));
       return;
     }
-    const trig = s.trigger ? put({ id: `${i}:trig`, kind: s.trigger.kind, name: s.trigger.name, slice: i, ref: s.trigger }, triggerLane(s.trigger), 0) : null;
+    // Each trigger sits in its own lane above the command, all in the slice's column (§12.5).
+    const trigs = s.triggers.map((t, k) => put({ id: k ? `${i}:trig:${k}` : `${i}:trig`, kind: t.kind, name: t.name, slice: i, ref: t }, triggerLane(t), 0));
     const cmd = put({ id: `${i}:cmd`, kind: "cmd", name: s.command.name, slice: i, inferred: s.command.inferred }, "mid", 0);
-    if (trig) edges.push({ a: trig, b: cmd, t: "down" });
+    trigs.forEach(t => edges.push({ a: t, b: cmd, t: "down" }));
     const evs = s.events.map((e, k) => put({ id: `${i}:evt:${k}`, kind: "evt", name: e.name, slice: i, ev: e }, s.agg ? "agg:" + s.agg : "noagg", 0));
     evs.forEach(e => edges.push({ a: cmd, b: e, t: "down" }));
     const vs = s.views.map((v, k) => put({ id: `${i}:view:${k}`, kind: "view", name: v.name, slice: i, ref: v, todo: todos.has(v.name) }, "mid", 1));
@@ -190,6 +191,12 @@ export function layout(M, { thumbs = false } = {}) {
     n.x = n.sub ? x0 + NOTE_W + SUB_GAP : x0;
     n.y = l.y + PAD + n.row * (l.rowH + GAP);
   });
+  // Several triggers (§12.5): the lowest keeps the straight arrow down; each one above it goes
+  // down the gap beside the column instead, so the triggers don't read as a chain.
+  M.slices.forEach((s, i) => {
+    const es = edges.filter(e => e.t === "down" && e.b.id === `${i}:cmd` && e.a.id.startsWith(`${i}:trig`)).sort((p, q) => q.a.y - p.a.y);
+    es.slice(1).forEach((e, j) => { e.t = "side"; e.j = Math.min(j, 3); });
+  });
   return { notes, edges, lanes, W, H, headH };
 }
 
@@ -198,6 +205,11 @@ function path(e) {
   if (e.t === "down") {
     const x1 = a.x + NOTE_W / 2, y1 = a.y + a.h, x2 = b.x + NOTE_W / 2, y2 = b.y - 3, d = Math.max(16, (y2 - y1) / 2);
     return `M${x1},${y1} C${x1},${y1 + d} ${x2},${y2 - d} ${x2},${y2}`;
+  }
+  if (e.t === "side") {
+    // Out of the trigger's right side, down the gap, and into the command right of centre.
+    const x1 = a.x + NOTE_W, y1 = a.y + a.h / 2, gx = a.x + NOTE_W + 10 + 8 * e.j, ex = Math.min(b.x + NOTE_W / 2 + 26 + 18 * e.j, b.x + NOTE_W - 12), y2 = b.y - 3;
+    return `M${x1},${y1} H${gx - 6} Q${gx},${y1} ${gx},${y1 + 6} V${y2 - 24} C${gx},${y2 - 10} ${ex},${y2 - 16} ${ex},${y2}`;
   }
   // event -> read model, and read model -> reader: rightwards, then up into the target
   const x1 = a.x + NOTE_W, y1 = a.y + a.h / 2, x2 = b.x + NOTE_W / 2, y2 = b.y + b.h + 3;
@@ -464,7 +476,7 @@ export function mountBoard(root, M, opts = {}) {
     if (s.kind === "view") return `<div class="panel">${head}${story}<dl class="kv">${meta}<dt>Read model</dt><dd>${sel(`${i}:view`, spaced(s.view))}</dd>
         <dt>Read by</dt><dd>${s.readBy.map((r, k) => triggerText(r, `${i}:read:${k}`)).join("<br>") || "—"}</dd></dl><div><h3>Specs</h3>${specsHtml(s)}</div></div>`;
     return `<div class="panel">${head}${story}<dl class="kv">${meta}
-      <dt>Aggregate</dt><dd>${s.agg ? `<button type="button" class="link" data-er="agg:${esc(s.agg)}" title="ER diagram">${esc(s.agg)}</button>` : "—"}</dd><dt>Trigger</dt><dd>${s.trigger ? triggerText(s.trigger, `${i}:trig`) : '<span class="muted">Unspecified</span>'}</dd>
+      <dt>Aggregate</dt><dd>${s.agg ? `<button type="button" class="link" data-er="agg:${esc(s.agg)}" title="ER diagram">${esc(s.agg)}</button>` : "—"}</dd><dt>Trigger${s.triggers.length > 1 ? "s" : ""}</dt><dd>${s.triggers.map((t, k) => triggerText(t, k ? `${i}:trig:${k}` : `${i}:trig`)).join("<br>") || '<span class="muted">Unspecified</span>'}</dd>
       <dt>Command</dt><dd>${sel(`${i}:cmd`, spaced(s.command.name))}${s.command.inferred ? ' <span class="muted">(inferred from the slice name)</span>' : ""}</dd>
       <dt>Event${s.events.length > 1 ? "s" : ""}</dt><dd>${s.events.map((e, k) => sel(`${i}:evt:${k}`, spaced(e.name))).join(", ") || "—"}</dd>
       <dt>Updates</dt><dd>${s.views.map((v, k) => sel(`${i}:view:${k}`, spaced(v.name))).join(", ") || "—"}</dd></dl>
@@ -489,7 +501,7 @@ export function mountBoard(root, M, opts = {}) {
     if (n.kind === "automation") {
       const d = automationDef(n.name) ?? {};
       const reads = viewSlices.filter(o => o.readBy.some(r => r.kind === "automation" && r.name === n.name)).map(o => o.view);
-      const issues = changes.filter(o => o.trigger?.kind === "automation" && o.trigger.name === n.name).map(o => o.command.name);
+      const issues = changes.filter(o => o.triggers.some(t => t.kind === "automation" && t.name === n.name)).map(o => o.command.name);
       return `<div class="panel"><h2><span class="kind automation">Automation</span>${esc(spaced(n.name))}</h2>
       ${d.description ? `<p style="margin:0">${esc(d.description)}</p>` : ""}
       <dl class="kv">${d.schedule ? `<dt>Schedule</dt><dd>${esc(d.schedule)}</dd>` : ""}
@@ -498,7 +510,7 @@ export function mountBoard(root, M, opts = {}) {
     }
     if (n.kind === "system") {
       const d = systemDef(n.name) ?? {};
-      const issues = changes.filter(o => o.trigger?.kind === "system" && o.trigger.name === n.name).map(o => o.command.name);
+      const issues = changes.filter(o => o.triggers.some(t => t.kind === "system" && t.name === n.name)).map(o => o.command.name);
       return `<div class="panel"><h2><span class="kind system">External system</span>${esc(spaced(n.name))}</h2>
       ${d.description ? `<p style="margin:0">${esc(d.description)}</p>` : ""}
       <dl class="kv"><dt>Calls our API to issue</dt><dd>${issues.map(c => esc(spaced(c))).join(", ") || "—"}</dd></dl>
@@ -510,7 +522,7 @@ export function mountBoard(root, M, opts = {}) {
       ${d.description ? `<p style="margin:0">${esc(d.description)}</p>` : ""}
       ${figure(n)}
       <dl class="kv"><dt>Actor</dt><dd>${esc(d.actor ? spaced(d.actor) : "—")}</dd>
-      <dt>Issues</dt><dd>${slices(changes.filter(o => o.trigger?.kind === "screen" && o.trigger.name === n.name))}</dd>
+      <dt>Issues</dt><dd>${slices(changes.filter(o => o.triggers.some(t => t.kind === "screen" && t.name === n.name)))}</dd>
       <dt>Shows</dt><dd>${shows.map(v => esc(spaced(v))).join(", ") || "—"}</dd></dl></div>`;
   }
   // A screen's wireframe in its slice: the picture, which opens full size, or a link or path.

@@ -77,8 +77,9 @@ function sliceDetails(b, a) {
   for (const k of bm.keys()) if (!am.has(k)) d.push(`meta ${k} removed`);
   if (a.kind === "change" && b.kind === "change") {
     if (!same(b.agg, a.agg)) d.push(`aggregate: ${b.agg ?? "none"} → ${a.agg ?? "none"}`);
-    if (ref(b.trigger) !== ref(a.trigger)) d.push(`trigger: ${ref(b.trigger)} → ${ref(a.trigger)}`);
-    else d.push(...wireframe(b.trigger, a.trigger, "wireframe"));
+    const bt = b.triggers.map(ref).join(", ") || "none", at = a.triggers.map(ref).join(", ") || "none";
+    if (bt !== at) d.push(`${a.triggers.length > 1 || b.triggers.length > 1 ? "triggers" : "trigger"}: ${bt} → ${at}`);
+    else a.triggers.forEach((t, k) => d.push(...wireframe(b.triggers[k], t, a.triggers.length > 1 ? `wireframe on ${ref(t)}` : "wireframe")));
     if (b.command.name !== a.command.name) d.push(`command: \`${b.command.name}\` → \`${a.command.name}\``);
     else if (!same(b.command.props, a.command.props)) d.push(`command ${code(a.command.name)}: ${propChanges(b.command.props, a.command.props)}`);
     const be = byName(b.events), ae = byName(a.events), bv = byName(b.views), av = byName(a.views);
@@ -106,7 +107,7 @@ function sliceSummary(s) {
     parts.push(`view slice reading \`${s.view}\``);
     if (s.readBy.length) parts.push(`read by ${s.readBy.map(ref).join(", ")}`);
   } else {
-    if (s.trigger) parts.push(ref(s.trigger));
+    if (s.triggers.length) parts.push(s.triggers.map(ref).join(" or "));
     parts.push(`command \`${s.command.name}\``);
     if (s.events.length) parts.push(`events ${s.events.map(e => `\`${e.name}\``).join(", ")}`);
   }

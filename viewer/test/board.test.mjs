@@ -182,3 +182,24 @@ test("marks go on a slice's heading, or on a sticky chosen by element or by name
   assert.deepEqual(markTargets(M, [{ slice: "Nope", count: 1 }, { slice: "CheckIn", name: "Nope", count: 1 }, { slice: "CheckIn", element: "evt:9" }]), []);
   assert.deepEqual(markTargets(M, null), []);
 });
+
+test("a slice with several triggers draws each in its lane, with an arrow to the command (§12.5, Appendix C)", () => {
+  const M = parse([
+    "actors: [{ Customer: {} }, { SupportAgent: {} }]",
+    "screens: [{ HelpPage: { actor: Customer } }, { AgentConsole: { actor: SupportAgent } }]",
+    "systems: [{ EmailGateway: {} }]",
+    "slices:",
+    "  - OpenTicket:",
+    "      trigger: [{ screen: HelpPage }, { screen: AgentConsole }, { system: EmailGateway }]",
+    "      events: [TicketOpened]",
+  ].join("\n")).model;
+  const L = layout(M);
+  const trigs = L.notes.filter(n => n.slice === 0 && ["screen", "system"].includes(n.kind));
+  assert.deepEqual(trigs.map(n => [n.id, n.name, n.lane]), [
+    ["0:trig", "HelpPage", "actor:Customer"], ["0:trig:1", "AgentConsole", "actor:SupportAgent"], ["0:trig:2", "EmailGateway", "sys:EmailGateway"]]);
+  const cmd = L.notes.find(n => n.id === "0:cmd");
+  // The lowest trigger points straight down; the others go down the side, so they don't read as a chain.
+  assert.deepEqual(trigs.map(t => L.edges.find(e => e.a === t && e.b === cmd)?.t), ["side", "side", "down"]);
+  assert.ok(placed(L));
+  assert.ok(toSVG(M).includes("Email Gateway"));
+});
