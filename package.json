@@ -9,7 +9,6 @@
     "validate": "node core/validate.mjs spec/schema/teml-alpha-003.schema.json spec/Examples/user-compliant.teml.yaml spec/Examples/hotel.teml.yaml spec/Examples/features/*.yaml spec/Examples/hotel-split/hotel.teml.yaml",
     "check": "node core/teml.mjs check spec/Examples/*.teml.yaml spec/Examples/features/*.yaml spec/Examples/hotel-split/hotel.teml.yaml",
     "cli": "mkdir -p out && node core/build-cli.mjs out/teml.mjs",
-    "render-cli": "mkdir -p out && node viewer/build-render.mjs out/teml-render.mjs",
     "test": "node --test core/test/*.test.mjs viewer/test/*.test.mjs",
     "build": "mkdir -p out && node viewer/build.mjs out/teml-board.js",
     "board": "mkdir -p out && node viewer/build-board.mjs spec/Examples/hotel.teml.yaml out/hotel-board.html BookRoom",
