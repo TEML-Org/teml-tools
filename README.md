@@ -28,7 +28,7 @@ The code is in two folders:
 | `teml-core.mjs` | Parses a TEML document, checks the semantic rules in spec §14 (references, types, change and view slices, view updates, triggers, and specs), and returns the normalized model below. Every problem has a line number. No file or DOM access, so it also runs in a browser. |
 | `teml.mjs` | The teml command: `teml check` reports problems (errors for compliant documents, warnings for sketches), `teml render` writes a board as SVG, `teml diff` describes the changes between two versions. See [The teml command](#the-teml-command). |
 | `diff.mjs` | Compares two models and writes the changes as Markdown: slices added, removed or changed, and changes in the other sections. No file or DOM access. `core/test/diff/` holds a before/after pair and the Markdown it produces. |
-| `validate.mjs` | Checks documents against a JSON Schema, such as [`schema/teml-alpha-003.schema.json`](spec/schema/teml-alpha-003.schema.json), with line numbers. This covers structure only. |
+| `validate.mjs` | Checks documents against a JSON Schema, such as [`schema/teml-beta-001.schema.json`](spec/schema/teml-beta-001.schema.json), with line numbers. This covers structure only. |
 | `files.mjs` | Reads TEML files from disk for the command-line tools: a model's parts from beside its root file, and problems as `file:line`. |
 | `build-cli.mjs` | Bundles `teml.mjs` and its dependencies into one file, `out/teml.mjs`, that runs on Node 18 or later with nothing installed. |
 | `test/` | Tests for `teml-core.mjs`, `diff.mjs` and the `teml` command. Each broken file in `core/test/fixtures/` lists the errors it must produce in `# expect:` comments. |
@@ -145,7 +145,7 @@ A framework-free web component. One script, with the YAML parser bundled in, is 
 
 <teml-board>
   <script type="text/teml">
-    apiVersion: teml.org/v-alpha-003
+    apiVersion: teml.org/v-beta-001
     …
   </script>
 </teml-board>

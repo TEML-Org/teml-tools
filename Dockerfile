@@ -5,7 +5,7 @@ WORKDIR /app
 COPY package*.json ./
 RUN npm ci --no-audit --no-fund
 COPY . .
-RUN test -f spec/schema/teml-alpha-003.schema.json || (echo "spec/ submodule is missing: git submodule update --init" && exit 1)
+RUN test -f spec/schema/teml-beta-001.schema.json || (echo "spec/ submodule is missing: git submodule update --init" && exit 1)
 # The commit, printed by `teml version`. deploy.yml passes it in.
 ARG GITHUB_SHA
 RUN npm test && npm run site
