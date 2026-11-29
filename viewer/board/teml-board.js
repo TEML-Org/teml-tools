@@ -50,7 +50,7 @@
 // text is ({ line, col, end, file? }, from the source) and how why: "click", "find", "link", "move"
 // (arrow keys or h j k l), "jump" (gg, G, Home, End) or "edit" (i: the page should show its text).
 // el.selection is the current one; el.show(selection) selects one for the page, firing nothing;
-// el.at(line) is the element written on a line of the root file; el.locate(selection) is where it is
+// el.at(line, file) is the element written on a line of the root file, or of a part (file, its path); el.locate(selection) is where it is
 // written; el.focusSelection() moves the keyboard focus to it. el.moreKeys = [[keys, what], …] adds a
 // page's own keys to the board's key list (? or the toolbar's ? button).
 // ER diagram (er.js): e, the toolbar's ER button or a panel's ER diagram link opens a window with the
@@ -209,8 +209,8 @@ class TemlBoard extends HTMLElement {
     const list = this.#elements()[this.#indexOf(sel)] ?? [];
     return list.find(s => s.el === (sel.element ?? "slice")) ?? list.find(s => s.el === "slice") ?? null;
   }
-  at(line) {
-    const r = this.#elementAt(line), s = r && this.#model?.slices[r.index];
+  at(line, file = null) {
+    const r = this.#elementAt(line, file), s = r && this.#model?.slices[r.index];
     return s ? { index: r.index, slice: s.name, element: r.el } : null;
   }
   // False when the slice isn't on the board (it is in another epic). An element the board doesn't

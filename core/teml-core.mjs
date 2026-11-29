@@ -90,11 +90,12 @@ export function parse(text, { parts = {} } = {}) {
   check(data, report);
   let els = null;
   const elements = () => (els ??= sourceElements(data, spanAt));
-  // The innermost element written on a line of the root file, as { index, el }, or null.
-  const elementAt = line => {
+  // The innermost element written on a line of the root file, or of the part file names, as
+  // { index, el }, or null.
+  const elementAt = (line, file = null) => {
     let best = null;
     elements().forEach((list, index) => list.forEach(s => {
-      if (s.file || line < s.line || line > s.end) return;
+      if ((s.file ?? null) !== (file ?? null) || line < s.line || line > s.end) return;
       if (!best || s.end - s.line < best.end - best.line || (s.end - s.line === best.end - best.line && s.line >= best.line)) best = { index, ...s };
     }));
     return best && { index: best.index, el: best.el };
