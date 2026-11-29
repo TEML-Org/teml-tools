@@ -1,5 +1,5 @@
 # Builds the tools.teml.org image, pushes it to GHCR and deploys it to AKS with Helm.
-# Same pipeline as the Ezley UIs; see deploy/DEPLOYMENT.md for the one-time setup.
+# See deploy/DEPLOYMENT.md for the one-time setup.
 name: Build and Deploy
 
 on:
