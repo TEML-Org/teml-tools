@@ -175,17 +175,21 @@ test("elements() says where each slice's stickies are written, and elementAt(lin
   assert.deepEqual(lines(els[0]), ["slice 2-10", "trig 3-3", "cmd 4-5", "evt:0 7-7", "evt:1 8-8", "view:0 10-10"]);
   assert.deepEqual(lines(els[1]), ["slice 11-14", "view 12-12", "read:0 14-14"]);
   assert.deepEqual(lines(els[2]), ["slice 15-15"]);
-  assert.deepEqual([2, 5, 6, 8, 12, 14, 15, 1].map(r.elementAt), [
+  assert.deepEqual([2, 5, 6, 8, 12, 14, 15, 1].map(l => r.elementAt(l)), [
     { index: 0, el: "slice" }, { index: 0, el: "cmd" }, { index: 0, el: "slice" }, { index: 0, el: "evt:1" },
     { index: 1, el: "view" }, { index: 1, el: "read:0" }, { index: 2, el: "slice" }, null]);
   assert.equal(parse("slices: [\n").elementAt(1), null);
 });
 
-test("elements() of a model split across files name the part, and elementAt reads the root only", () => {
+test("elements() of a model split across files name the part, and elementAt finds them in their file", () => {
   const root = "include: [more.teml.yaml]\nslices:\n  - A:\n      events:\n        - Did\n";
   const r = parse(root, { parts: { "more.teml.yaml": "slices:\n  - B:\n      events:\n        - DidB\n" } });
   assert.deepEqual(r.elements().map(l => l.map(s => `${s.el} ${s.line} ${s.file ?? "root"}`)),
     [["slice 3 root", "evt:0 5 root"], ["slice 2 more.teml.yaml", "evt:0 4 more.teml.yaml"]]);
   assert.deepEqual(r.elementAt(4), { index: 0, el: "slice" });
   assert.deepEqual(r.elementAt(2), null);
+  assert.deepEqual(r.elementAt(4, "more.teml.yaml"), { index: 1, el: "evt:0" });
+  assert.deepEqual(r.elementAt(2, "more.teml.yaml"), { index: 1, el: "slice" });
+  assert.deepEqual(r.elementAt(1, "more.teml.yaml"), null);
+  assert.deepEqual(r.elementAt(4, "other.teml.yaml"), null);
 });

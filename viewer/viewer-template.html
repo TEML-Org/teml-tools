@@ -48,34 +48,43 @@ __CSS__
 
   .main { display: grid; grid-template-columns: minmax(240px, var(--source-w, 38%)) auto minmax(0, 1fr); min-height: 0; }
   .editor { display: grid; grid-template-rows: minmax(0, 1fr) auto; min-height: 0; border-right: 1px solid var(--line); background: var(--surface); }
-  .code { display: grid; grid-template-columns: auto minmax(0, 1fr); min-height: 0; }
+  /* The files the editor holds, stacked in one scroll: the root, then its parts in include order. Each
+     grows to its text, so only .files scrolls up and down; a long line scrolls its own file sideways. */
+  .files { position: relative; overflow: auto; min-height: 0; }
+  .files::after { content: ""; display: block; height: 30vh; }
+  .file-head { position: sticky; top: 0; z-index: 2; display: flex; gap: 8px; align-items: baseline; padding: 5px 12px; font: 600 12px/18px var(--mono); color: var(--ink); background: var(--label-bg); border-block: 1px solid var(--line); }
+  .src-file:first-child .file-head { border-top: 0; }
+  .file-state { font: 12px/18px var(--sans); color: var(--muted); }
+  .file-state.unsaved { color: var(--err); }
+  .src-file.missing .code { display: none; }
+  .code { display: grid; grid-template-columns: auto minmax(0, 1fr); }
   .code pre, .code textarea { margin: 0; font: 13px/20px var(--mono); padding: 12px 0; tab-size: 2; }
-  #gutter { overflow: hidden; padding-inline: 12px 8px; text-align: right; color: var(--muted); background: var(--label-bg); border-right: 1px solid var(--line); user-select: none; font-variant-numeric: tabular-nums; }
-  #gutter .bad { color: var(--err); font-weight: 600; }
-  #gutter .warn { color: var(--ink); }
+  .code .gutter { overflow: hidden; padding-inline: 12px 8px; text-align: right; color: var(--muted); background: var(--label-bg); border-right: 1px solid var(--line); user-select: none; font-variant-numeric: tabular-nums; }
+  .gutter .bad { color: var(--err); font-weight: 600; }
+  .gutter .warn { color: var(--ink); }
   textarea { resize: none; border: 0; padding-inline: 12px; background: var(--surface); color: var(--ink); white-space: pre; overflow: auto; min-width: 0; }
-  /* Syntax colours: the coloured copy (#hl) is drawn under the textarea, whose own text is transparent,
+  /* Syntax colours: the coloured copy (.hl) is drawn under the textarea, whose own text is transparent,
      so typing, selecting, undo and screen readers stay the browser's own. */
   .stack { position: relative; display: grid; min-width: 0; min-height: 0; overflow: hidden; }
-  .stack textarea { position: relative; padding-inline: 12px; background: transparent; color: transparent; caret-color: var(--ink); }
+  .stack textarea { position: relative; display: block; padding-inline: 12px; overflow: auto hidden; background: transparent; color: transparent; caret-color: var(--ink); }
   .stack textarea::selection { color: transparent; background: color-mix(in srgb, var(--focus) 30%, transparent); }
-  #hl { position: absolute; inset: 0; overflow: hidden; padding-inline: 12px; padding-bottom: 48px; white-space: pre; color: var(--ink); background: var(--surface); pointer-events: none; }
+  .code .hl { position: absolute; inset: 0; overflow: hidden; padding-inline: 12px; white-space: pre; color: var(--ink); background: var(--surface); pointer-events: none; }
   :root { --hl-kw: #6f42c1; --hl-type: #0b6e78; --hl-str: #116329; --hl-num: #953800; --hl-tint: 45%; }
   @media (prefers-color-scheme: dark) { :root:not([data-theme="light"]) { --hl-kw: #c4a7ff; --hl-type: #66d9e8; --hl-str: #7ee787; --hl-num: #ffa657; --hl-tint: 30%; } }
   :root[data-theme="dark"] { --hl-kw: #c4a7ff; --hl-type: #66d9e8; --hl-str: #7ee787; --hl-num: #ffa657; --hl-tint: 30%; }
-  #hl .cmt, #hl .p { color: var(--muted); }
-  #hl .kw { color: var(--hl-kw); }
-  #hl .type { color: var(--hl-type); }
-  #hl .str { color: var(--hl-str); }
-  #hl .num, #hl .lit { color: var(--hl-num); }
+  .hl .cmt, .hl .p { color: var(--muted); }
+  .hl .kw { color: var(--hl-kw); }
+  .hl .type { color: var(--hl-type); }
+  .hl .str { color: var(--hl-str); }
+  .hl .num, .hl .lit { color: var(--hl-num); }
   /* Element names are tinted like their stickies on the board. */
-  #hl .n { border-radius: 3px; background: color-mix(in srgb, var(--c, transparent) var(--hl-tint), transparent); }
-  #hl .n-cmd { --c: var(--cmd); } #hl .n-evt { --c: var(--evt); } #hl .n-view { --c: var(--view); } #hl .n-todo { --c: var(--todo); }
-  #hl .n-screen { --c: var(--screen-edge); } #hl .n-auto { --c: var(--automation); } #hl .n-sys { --c: var(--sys-edge); }
-  #hl .n-agg, #hl .n-actor, #hl .n-type { font-weight: 500; }
-  #hl .n-slice { font-weight: 600; }
+  .hl .n { border-radius: 3px; background: color-mix(in srgb, var(--c, transparent) var(--hl-tint), transparent); }
+  .hl .n-cmd { --c: var(--cmd); } .hl .n-evt { --c: var(--evt); } .hl .n-view { --c: var(--view); } .hl .n-todo { --c: var(--todo); }
+  .hl .n-screen { --c: var(--screen-edge); } .hl .n-auto { --c: var(--automation); } .hl .n-sys { --c: var(--sys-edge); }
+  .hl .n-agg, .hl .n-actor, .hl .n-type { font-weight: 500; }
+  .hl .n-slice { font-weight: 600; }
   /* The lines of what the board has selected, banded behind the text. */
-  #here { position: absolute; left: 0; right: 0; pointer-events: none; background: color-mix(in srgb, var(--hot) 13%, transparent); box-shadow: inset 3px 0 var(--hot); }
+  .here { position: absolute; left: 0; right: 0; pointer-events: none; background: color-mix(in srgb, var(--hot) 13%, transparent); box-shadow: inset 3px 0 var(--hot); }
   .nav { display: inline-flex; border: 1px solid var(--line); border-radius: 6px; overflow: hidden; }
   .controls .nav .btn { border: 0; border-radius: 0; padding: 6px 10px; line-height: 1; }
   .controls .nav .btn + .btn { border-left: 1px solid var(--line); }
@@ -187,13 +196,18 @@ __HIGHLIGHT__
   <main class="main" id="main">
     <button type="button" class="rail" id="rail" aria-controls="editor" title="Show the TEML source"><svg width="12" height="12" viewBox="0 0 16 16" aria-hidden="true"><path fill="currentColor" d="M5.5 2.5l6 5.5-6 5.5-1.1-1.2L9.1 8 4.4 3.7z"/></svg><span class="label">Show source<span id="rail-count"></span></span></button>
     <section class="editor" id="editor" aria-label="TEML source">
-      <div class="code">
-        <pre id="gutter" aria-hidden="true">1</pre>
-        <label class="sr-only" for="src">TEML source</label>
-        <div class="stack">
-          <pre id="hl" aria-hidden="true"></pre>
-          <div id="here" hidden></div>
-          <textarea id="src" spellcheck="false" autocapitalize="off" autocomplete="off" wrap="off"></textarea>
+      <div class="files" id="files">
+        <div class="src-file" id="root-file">
+          <div class="file-head" hidden><span class="file-name"></span><span class="file-state"></span></div>
+          <div class="code">
+            <pre class="gutter" aria-hidden="true">1</pre>
+            <label class="sr-only" for="src">TEML source</label>
+            <div class="stack">
+              <pre class="hl" aria-hidden="true"></pre>
+              <div class="here" hidden></div>
+              <textarea id="src" spellcheck="false" autocapitalize="off" autocomplete="off" wrap="off"></textarea>
+            </div>
+          </div>
         </div>
       </div>
       <section class="problems" aria-labelledby="problems-h">
@@ -211,42 +225,113 @@ __HIGHLIGHT__
 <script>
 const D = __DATA__;
 const $ = id => document.getElementById(id);
-const src = $("src"), gutter = $("gutter"), board = $("board"), list = $("problems"), summary = $("summary"), status = $("status"), examples = $("examples");
+const board = $("board"), list = $("problems"), summary = $("summary"), status = $("status"), examples = $("examples"), files = $("files");
 const esc = s => String(s).replace(/[&<>"]/g, c => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;" })[c]);
-const hl = $("hl");
-let kinds = new Map(), marks = new Map(), modified = false, timer = 0, baseText = null, baseName = "";
+let kinds = new Map(), timer = 0, baseText = null, baseName = "";
 
 D.examples.forEach(e => examples.add(new Option(e.title, e.key)));
 const say = text => { status.textContent = text; };
 
-// ---- the editor: line numbers that scroll with the text, marked where there are problems,
-// and the text in colour, element names tinted like their stickies (highlight.mjs) ----
-function drawGutter() {
-  hl.innerHTML = TemlHighlight.highlight(src.value, kinds) + "\n";
-  const n = src.value.split("\n").length;
-  let html = "";
-  for (let i = 1; i <= n; i++) html += marks.has(i) ? `<span class="${marks.get(i)}">${i}</span>\n` : i + "\n";
-  gutter.innerHTML = html;
-  syncScroll();
+// ---- the editor: the model's files stacked in one scroll, the root first, then the parts its include
+// lists, in that order (spec §3.2). Each file has its name above it, line numbers marked where there are
+// problems, and its text in colour, element names tinted like their stickies (highlight.mjs). An edit
+// stays in the file it is made in. A pane is one file: its path is null for the root, else the part's. ----
+const LINE = 20, PAD = 12;
+const panes = new Map();
+function pane(el, path) {
+  const q = c => el.querySelector(c);
+  const p = { path, el, head: q(".file-head"), name: q(".file-name"), state: q(".file-state"), gutter: q(".gutter"), hl: q(".hl"), here: q(".here"), src: q("textarea"), marks: new Map() };
+  p.src.addEventListener("input", () => edited(p));
+  p.src.addEventListener("scroll", () => { p.hl.scrollLeft = p.src.scrollLeft; });
+  p.src.addEventListener("keyup", e => { if (MOVES.has(e.key)) fromCaret(p, "replace"); });
+  p.src.addEventListener("pointerup", () => setTimeout(() => fromCaret(p, "push")));
+  // Esc leaves the text for the board, at the sticky the cursor is on, as Vim leaves insert mode.
+  p.src.addEventListener("keydown", e => {
+    if (e.key !== "Escape" || e.ctrlKey || e.metaKey || e.altKey) return;
+    e.preventDefault();
+    fromCaret(p, null);
+    board.focusSelection();
+  });
+  return p;
 }
-function syncScroll() { gutter.scrollTop = hl.scrollTop = src.scrollTop; hl.scrollLeft = src.scrollLeft; drawBand(); }
-src.addEventListener("scroll", syncScroll);
-src.addEventListener("input", () => {
-  setModified(true);
-  drawGutter();
+const rootPane = pane($("root-file"), null), src = rootPane.src;
+panes.set(null, rootPane);
+// The parts' text, edits included, by path; the files with unsaved edits (null for the root); and the
+// root's name when it has no file to save to, such as an example's.
+let partText = {}, dirty = new Set(), partsChanged = false, rootName = "";
+const isMissing = p => p.el.classList.contains("missing");
+const paneOf = file => { const p = panes.get(file ?? null); return p && !isMissing(p) ? p : null; };
+const partPanes = () => [...panes.values()].filter(p => p.path !== null);
+const and = xs => (xs.length > 1 ? `${xs.slice(0, -1).join(", ")} and ${xs.at(-1)}` : xs[0] ?? "");
+
+function drawPane(p) {
+  p.hl.innerHTML = TemlHighlight.highlight(p.src.value, kinds) + "\n";
+  const n = p.src.value.split("\n").length;
+  let html = "";
+  for (let i = 1; i <= n; i++) html += p.marks.has(i) ? `<span class="${p.marks.get(i)}">${i}</span>\n` : i + "\n";
+  p.gutter.innerHTML = html;
+  // Tall enough for every line, and for a sideways scrollbar when there is one.
+  p.src.style.height = `${n * LINE + PAD * 2 + (p.src.offsetHeight - p.src.clientHeight)}px`;
+  p.hl.scrollLeft = p.src.scrollLeft;
+}
+function edited(p) {
+  markDirty(p.path);
+  if (p.path !== null) { partText[p.path] = p.src.value; partsChanged = true; }
+  drawPane(p);
+  drawBand();
   clearTimeout(timer);
   timer = setTimeout(() => { draw(); saveDraft(); }, 250);
-});
+}
 
 // The board keeps its last good drawing when the YAML stops parsing.
-function draw() { board.source = src.value; }
+function draw() {
+  if (partsChanged) { partsChanged = false; board.parts = { ...partText }; }
+  if (board.source !== src.value) board.source = src.value;
+}
+function setParts(parts) { partText = { ...parts }; partsChanged = false; board.parts = { ...partText }; }
+
+// The parts' panes follow the root's include list: one per part, in its order. A part that couldn't be
+// read shows only its name. A part dropped from the list keeps its edits, in case it comes back.
+function syncPanes() {
+  const want = board.include;
+  for (const p of partPanes()) if (!want.includes(p.path)) { p.el.remove(); panes.delete(p.path); }
+  for (const path of want) {
+    let p = panes.get(path);
+    if (!p) {
+      const el = $("root-file").cloneNode(true);
+      el.removeAttribute("id");
+      el.querySelector("label").remove();
+      const ta = el.querySelector("textarea");
+      ta.removeAttribute("id");
+      ta.setAttribute("aria-label", `TEML source: ${path}`);
+      p = pane(el, path);
+      p.name.textContent = path;
+      p.head.hidden = false;
+      panes.set(path, p);
+    }
+    // Text read in since, such as a part that arrived after its root; an edit is already in partText.
+    if (p.src.value !== (partText[path] ?? "")) p.src.value = partText[path] ?? "";
+    p.el.classList.toggle("missing", !(path in partText));
+    p.src.readOnly = !(path in partText);
+  }
+  // Moving only what is out of order, since moving a file takes the focus from it.
+  let before = $("root-file");
+  for (const path of want) { const el = panes.get(path).el; if (before.nextElementSibling !== el) before.after(el); before = el; }
+  rootPane.head.hidden = !want.length;
+  showSaved();
+}
 
 board.addEventListener("teml-load", e => {
   const { model, problems } = e.detail;
   if (model) kinds = TemlHighlight.names(model);
-  marks = new Map();
-  for (const p of problems) if (p.line && !p.file && marks.get(p.line) !== "bad") marks.set(p.line, p.level === "error" ? "bad" : "warn");
-  drawGutter();
+  // The parts follow the include list while the root can be read; while it can't, the files stay.
+  if (!problems.some(p => !p.file && (p.code === "YAML" || (p.code === "E1" && !p.where)))) syncPanes();
+  panes.forEach(p => { p.marks = new Map(); });
+  for (const p of problems) {
+    const m = p.line && panes.get(p.file ?? null)?.marks;
+    if (m && m.get(p.line) !== "bad") m.set(p.line, p.level === "error" ? "bad" : "warn");
+  }
+  panes.forEach(drawPane);
   const n = l => problems.filter(p => p.level === l).length, errors = n("error"), warnings = n("warning");
   const count = (c, w) => c ? `${c} ${w}${c > 1 ? "s" : ""}` : "";
   const yamlBroken = problems.some(p => p.code === "YAML");
@@ -254,12 +339,13 @@ board.addEventListener("teml-load", e => {
   $("rail-count").innerHTML = errors ? ` · <span class="err">${count(errors, "error")}</span>` : warnings ? ` · ${count(warnings, "warning")}` : "";
   summary.textContent = (problems.length ? [count(errors, "error"), count(warnings, "warning")].filter(Boolean).join(", ") : "none")
     + (yamlBroken && model ? " · the board shows the last version that parsed" : "");
-  // A problem in a part names its file; the editor shows only the root, so it has nowhere to jump.
-  list.innerHTML = problems.map((p, i) => `<li class="${p.level}${p.file ? " in-part" : ""}"><button type="button" data-i="${i}"${p.file ? ` title="In ${esc(p.file)}. The editor shows only the root file."` : ""}><span class="ln">${p.line && !p.file ? "line " + p.line : ""}</span>`
+  // A problem in a part names its file, and goes to its line there.
+  list.innerHTML = problems.map((p, i) => `<li class="${p.level}"><button type="button" data-i="${i}"><span class="ln">${p.line && !p.file ? "line " + p.line : ""}</span>`
     + `<span class="code-id">${esc(p.code)}</span><span>${p.file ? `<span class="file">${esc(p.file)}:${p.line}</span> ` : ""}${esc(p.message)}${p.where ? ` <span class="where">${esc(p.where)}</span>` : ""}</span></button></li>`).join("");
-  list.onclick = ev => { const b = ev.target.closest("button"); const p = b && problems[+b.dataset.i]; if (p?.line && !p.file) jump(p.line, p.col ?? 1); };
+  list.onclick = ev => { const b = ev.target.closest("button"); const p = b && problems[+b.dataset.i]; if (p?.line) jump(p.file ?? null, p.line, p.col ?? 1); };
   // Lines move as the text is edited: follow the cursor while typing, else find the selection again.
-  if (document.activeElement === src) fromCaret(null); else follow(board.selection);
+  const typing = [...panes.values()].find(p => p.src === document.activeElement);
+  if (typing) fromCaret(typing, null); else follow(board.selection);
   // A newly opened model starts the jump list where the board starts.
   if (!jumps.length) record(board.selection, "push");
   if (model?.metadata?.name) $("docname").textContent = `${model.metadata.name} · ${model.apiVersion ?? "sketch"}`;
@@ -351,7 +437,7 @@ $("start-form").addEventListener("submit", e => {
   const line = at => r.text.slice(0, at).split("\n").length;
   showText({ line: line(head), col: 1, end: line(r.to) }, true);
   src.setSelectionRange(r.text.lastIndexOf("\n", head) + 1, r.to);
-  fromCaret("push");
+  fromCaret(rootPane, "push");
   const who = plan.trigger?.automation ? `, run by the automation ${spaced(plan.trigger.automation)}`
     : plan.screen?.isNew ? `, and a new screen, ${spaced(plan.screen.name)}, for ${plan.actorIsNew ? "a new actor, " : ""}${spaced(plan.screen.actor)}`
     : plan.screen ? `, on ${spaced(plan.screen.actor)}'s screen ${spaced(plan.screen.name)}` : "";
@@ -360,13 +446,12 @@ $("start-form").addEventListener("submit", e => {
 });
 // Replaces the editor's text as one edit that its undo can take back, then redraws at once.
 function replaceSource(text) {
-  const top = src.scrollTop;
+  const top = files.scrollTop;
   src.focus({ preventScroll: true });
   src.select();
   if (!document.execCommand("insertText", false, text)) { src.value = text; src.dispatchEvent(new Event("input")); }
   src.setSelectionRange(0, 0);
-  src.scrollTop = top;
-  syncScroll();
+  files.scrollTop = top;
   clearTimeout(timer);
   draw();
   saveDraft();
@@ -429,47 +514,55 @@ board.addEventListener("teml-split", e => {
   try { localStorage.setItem("teml-viewer-detail", e.detail.size); localStorage.setItem("teml-viewer-details", e.detail.hidden ? "hidden" : "shown"); } catch { /* not remembered */ }
 });
 
-function jump(line, col) {
+// Goes to a line of a file (null for the root) and puts the cursor there.
+function jump(file, line, col) {
+  const p = paneOf(file);
+  if (!p) return;
   showSource(true);
-  const lines = src.value.split("\n");
-  const at = lines.slice(0, line - 1).reduce((a, l) => a + l.length + 1, 0) + Math.max(0, col - 1);
-  src.focus({ preventScroll: true });
-  src.setSelectionRange(at, at);
-  src.scrollTop = Math.max(0, (line - 1) * 20 - src.clientHeight / 3);
-  syncScroll();
-  if (matchMedia("(max-width: 860px)").matches) src.scrollIntoView({ block: "nearest" });
-  fromCaret("push");
+  const at = offsetOf(p, line, col);
+  p.src.focus({ preventScroll: true });
+  p.src.setSelectionRange(at, at);
+  reveal(p, line, line, true);
+  if (matchMedia("(max-width: 860px)").matches) p.src.scrollIntoView({ block: "nearest" });
+  fromCaret(p, "push");
 }
 
 // ---- following: the board and the editor show the same element. Selecting a sticky moves the
 // editor's cursor to its text and bands its lines; moving the cursor selects the sticky. ----
-const here = $("here"), LINE = 20, PAD = 12;
 let following = null, band = null;
 const same = (a, b) => !!a && !!b && a.slice === b.slice && a.index === b.index && a.element === b.element;
+// The band behind the selection's lines, in the file they are in.
 function drawBand() {
-  here.hidden = !band;
-  if (!band) return;
-  here.style.top = `${PAD + (band.line - 1) * LINE - src.scrollTop}px`;
-  here.style.height = `${(band.end - band.line + 1) * LINE}px`;
+  const p = band && paneOf(band.file);
+  for (const q of panes.values()) q.here.hidden = q !== p;
+  if (!p) return;
+  p.here.style.top = `${PAD + (band.line - 1) * LINE}px`;
+  p.here.style.height = `${(band.end - band.line + 1) * LINE}px`;
 }
-// Puts the cursor at an element's text and scrolls it into view, without taking the focus unless asked.
+const offsetOf = (p, line, col = 1) => p.src.value.split("\n").slice(0, line - 1).reduce((a, l) => a + l.length + 1, 0) + Math.max(0, col - 1);
+// Scrolls lines from to to of a file into view below the file's name, unless they are in view (or always, with force).
+function reveal(p, from, to, force = false) {
+  const head = p.head.hidden ? 0 : p.head.offsetHeight;
+  const y = files.scrollTop + p.src.getBoundingClientRect().top - files.getBoundingClientRect().top;
+  const top = y + PAD + (from - 1) * LINE, bottom = y + PAD + to * LINE, view = files.clientHeight - head;
+  if (!force && top - head >= files.scrollTop && bottom <= files.scrollTop + files.clientHeight) return;
+  files.scrollTop = Math.max(0, bottom - top > view ? top - head - PAD : top - head - view / 3);
+}
+// Puts the cursor at an element's text, in its file, and scrolls it into view, without taking the focus unless asked.
 function showText(at, focus) {
-  const lines = src.value.split("\n");
-  const off = lines.slice(0, at.line - 1).reduce((a, l) => a + l.length + 1, 0) + Math.max(0, (at.col ?? 1) - 1);
-  if (focus) { showSource(true); src.focus({ preventScroll: true }); }
-  const top = src.scrollTop;
-  src.setSelectionRange(off, off);
-  src.scrollTop = top;
-  const from = (at.line - 1) * LINE, to = at.end * LINE + PAD * 2;
-  if (from < src.scrollTop || to > src.scrollTop + src.clientHeight)
-    src.scrollTop = Math.max(0, to - from > src.clientHeight ? from - PAD : from - src.clientHeight / 3);
-  syncScroll();
+  const p = paneOf(at.file);
+  if (!p) return;
+  if (focus) { showSource(true); p.src.focus({ preventScroll: true }); }
+  const top = files.scrollTop, off = offsetOf(p, at.line, at.col ?? 1);
+  p.src.setSelectionRange(off, off);
+  files.scrollTop = top;
+  reveal(p, at.line, at.end);
 }
 // The board's selection, shown in the editor as a band (and with the cursor there, when move is set).
 function follow(sel, move = false) {
   following = sel ?? null;
   const at = sel && board.locate(sel);
-  band = at && !at.file ? at : null;
+  band = at && paneOf(at.file) ? at : null;
   if (band && move) showText(at, false);
   drawBand();
   return at;
@@ -477,28 +570,18 @@ function follow(sel, move = false) {
 board.addEventListener("teml-select", e => {
   const { how, at: _, ...sel } = e.detail;
   const at = follow(sel, true);
-  if (how === "edit") { if (at && !at.file) showText(at, true); }
+  if (how === "edit") { if (at) showText(at, true); }
   else record(sel, how === "move" ? "replace" : "push");
-  if (at?.file && how !== "move") say(`${sel.slice} is written in ${at.file}, line ${at.line}. The editor shows only the root file.`);
 });
-// The cursor's line selects what is written there; between slices, the board keeps its selection.
-function fromCaret(how) {
-  const sel = board.at(src.value.slice(0, src.selectionStart).split("\n").length);
+// The cursor's line selects what is written there, in that file; between slices, the board keeps its selection.
+function fromCaret(p, how) {
+  const sel = board.at(p.src.value.slice(0, p.src.selectionStart).split("\n").length, p.path);
   if (!sel) return;
   if (!same(sel, following)) board.show(sel);
   follow(sel);
   record(sel, how);
 }
 const MOVES = new Set(["ArrowUp", "ArrowDown", "ArrowLeft", "ArrowRight", "PageUp", "PageDown", "Home", "End"]);
-src.addEventListener("keyup", e => { if (MOVES.has(e.key)) fromCaret("replace"); });
-src.addEventListener("pointerup", () => setTimeout(() => fromCaret("push")));
-// Esc leaves the text for the board, at the sticky the cursor is on, as Vim leaves insert mode.
-src.addEventListener("keydown", e => {
-  if (e.key !== "Escape" || e.ctrlKey || e.metaKey || e.altKey) return;
-  e.preventDefault();
-  fromCaret(null);
-  board.focusSelection();
-});
 
 // ---- back and forward: a jump list, as in Vim. A click, a find or a jump to a line adds a place;
 // moving with the arrow keys (or h j k l) updates the current one, so back returns to before the moves. ----
@@ -533,7 +616,7 @@ addEventListener("keydown", e => {
 board.moreKeys = [["i", "Edit the selection's text"], ["Esc", "In the text: back to the board"], ["Ctrl+O Ctrl+I", "Back, or forward again"]];
 
 // parts: for a model split across files (spec §3.2), { path: text } for the parts its include lists.
-// The editor holds the root file; the parts stay as they were loaded.
+// The editor holds the root file and, below it, the parts.
 // assets: where the wireframes load from (spec §10.2): the root file's URL, or a function from a path
 // beside it to a URL (see <teml-board>'s assets); with neither, only wireframes given as URLs show.
 function load(text, from, base = null, parts = {}, after = false, assets = null) {
@@ -543,11 +626,14 @@ function load(text, from, base = null, parts = {}, after = false, assets = null)
   if (typeof assets === "function") board.assets = assets;
   else { board.assets = null; board.assetBase = assets; }
   jumps = []; at = -1; following = band = null; navButtons();
-  board.parts = parts;
+  for (const p of partPanes()) { p.el.remove(); panes.delete(p.path); }
+  rootName = /\.(ya?ml|teml)$/i.test(from ?? "") ? from.split("/").pop() : "";
+  partHandles = {}; keepPartHandles();
+  setParts(parts);
   src.value = text.replace(/\r\n?/g, "\n");
-  src.scrollTop = 0;
-  setModified(false);
-  drawGutter();
+  files.scrollTop = 0;
+  setDirty([]);
+  drawPane(rootPane);
   draw();
   say(from ? `Opened ${from}${partsNote()}` : "");
 }
@@ -556,12 +642,12 @@ function partsNote() {
   const want = board.include, have = want.filter(p => p in board.parts);
   if (!want.length) return ".";
   const missing = want.filter(p => !have.includes(p));
-  const loaded = have.length ? ` with its ${have.length === 1 ? "part" : `${have.length} parts`}, ${have.join(", ")}. The editor shows the root file` : "";
+  const loaded = have.length ? ` with its ${have.length === 1 ? "part" : `${have.length} parts`}, ${have.join(", ")}. The editor shows each file under its name` : "";
   return missing.length
     ? `${loaded}. It lists ${missing.length === 1 ? "a part" : `${missing.length} parts`} that couldn't be read: ${missing.join(", ")}. Open the root file and its parts together to see the whole model.`
     : `${loaded}.`;
 }
-const keepEdits = () => !modified || confirm("Replace your unsaved edits? Save first to keep them in a file.");
+const keepEdits = () => !dirty.size || confirm("Replace your unsaved edits? Save first to keep them in a file.");
 
 // ---- saving: Save writes back to the opened file where the browser allows it (Chrome, Edge),
 // else downloads a copy; and a draft is kept in this browser, so work carries over to the next visit ----
@@ -572,52 +658,87 @@ const idb = (mode, fn) => new Promise((res, rej) => {
   const open = indexedDB.open("teml-viewer", 1);
   open.onupgradeneeded = () => open.result.createObjectStore("kv");
   open.onerror = () => rej(open.error);
-  open.onsuccess = () => { const tx = open.result.transaction("kv", mode), q = fn(tx.objectStore("kv")); tx.oncomplete = () => res(q.result); tx.onerror = () => rej(tx.error); };
+  open.onsuccess = () => {
+    try { const tx = open.result.transaction("kv", mode), q = fn(tx.objectStore("kv")); tx.oncomplete = () => res(q.result); tx.onerror = () => rej(tx.error); }
+    catch (e) { rej(e); }
+  };
 });
 const keepHandle = h => idb("readwrite", s => (h ? s.put(h, "handle") : s.delete("handle"))).catch(() => {});
 const storedHandle = () => idb("readonly", s => s.get("handle")).catch(() => null);
 function setFile(name, h = null) { fileName = name ?? ""; handle = h; keepHandle(h); showSaved(); showChanges(shown); }
-function setModified(m) { modified = m; showSaved(); }
+// The parts' file handles, by path, kept in the same way.
+let partHandles = {};
+const keepPartHandles = () => idb("readwrite", s => s.put({ ...partHandles }, "parts")).catch(() => {});
+const storedPartHandles = () => idb("readonly", s => s.get("parts")).catch(() => null);
+function setDirty(paths) { dirty = new Set(paths); showSaved(); }
+function markDirty(path) { if (!dirty.has(path)) { dirty.add(path); showSaved(); } }
 function showSaved() {
-  const el = $("saved");
+  const el = $("saved"), modified = dirty.size > 0;
+  rootPane.name.textContent = fileName || rootName || "Root file";
+  for (const p of panes.values()) {
+    p.state.className = `file-state${dirty.has(p.path) ? " unsaved" : ""}`;
+    p.state.textContent = isMissing(p) ? "couldn't be read" : dirty.has(p.path) ? "unsaved changes" : p.path === null ? "root" : "";
+  }
   el.className = modified ? "unsaved" : "";
   el.textContent = modified ? " · unsaved changes" : fileName ? ` · ${fileName}${gh ? ` in ${gh.owner}/${gh.repo} (${gh.branch})` : ""}` : "";
   document.title = `${modified ? "• " : ""}TEML Viewer`;
 }
 function saveDraft() {
-  try { localStorage.setItem("teml-viewer-draft", JSON.stringify({ text: src.value, name: fileName, gh, parts: board.parts, unsaved: modified, at: Date.now() })); }
+  try { localStorage.setItem("teml-viewer-draft", JSON.stringify({ text: src.value, name: fileName, gh, parts: partText, unsaved: dirty.size > 0, dirty: [...dirty], at: Date.now() })); }
   catch { /* not kept: storage is off or full */ }
 }
 // Opening a link keeps an unsaved draft from the last visit until the new model is edited.
 const draftNote = () => { const d = readDraft(); return d?.unsaved ? ` Your unsaved draft${d.name ? ` of ${d.name}` : ""} from your last visit is kept until you edit this model.` : ""; };
 function readDraft() { try { return JSON.parse(localStorage.getItem("teml-viewer-draft")); } catch { return null; } }
 const suggestName = () => fileName || `${String(board.model?.metadata?.name ?? "model").toLowerCase().replace(/[^a-z0-9]+/g, "-").replace(/^-|-$/g, "") || "model"}.teml.yaml`;
+// What Save writes: the files with unsaved edits, the root first and then the parts in include order;
+// the root alone when nothing has changed.
+function toSave() {
+  const list = [null, ...board.include].filter(p => dirty.has(p) && (p === null || p in partText));
+  return list.length ? list : [null];
+}
+const textOf = p => (p === null ? src.value : partText[p]);
+const nameOf = p => (p === null ? suggestName() : p.split("/").pop());
 async function save() {
   if (gh) return openCommit();
-  const name = suggestName(), partsKept = board.include.length ? " Its parts weren't changed." : "";
+  const list = toSave(), saved = [];
   if (canWrite) {
     try {
-      // A file opened in an earlier visit needs permission again before it can be written.
-      if (handle && (await handle.queryPermission({ mode: "readwrite" })) !== "granted"
-        && (await handle.requestPermission({ mode: "readwrite" })) !== "granted") handle = null;
-      if (!handle) {
-        const h = await showSaveFilePicker({ suggestedName: name, types: [{ description: "TEML file", accept: { "text/yaml": [".yaml", ".yml"] } }] });
-        setFile(h.name, h);
+      for (const p of list) {
+        let h = p === null ? handle : partHandles[p] ?? null;
+        // A file opened in an earlier visit needs permission again before it can be written.
+        if (h && (await h.queryPermission({ mode: "readwrite" })) !== "granted"
+          && (await h.requestPermission({ mode: "readwrite" })) !== "granted") h = null;
+        if (!h) {
+          h = await showSaveFilePicker({ suggestedName: nameOf(p), types: [{ description: "TEML file", accept: { "text/yaml": [".yaml", ".yml"] } }] });
+          if (p === null) setFile(h.name, h); else { partHandles[p] = h; keepPartHandles(); }
+        }
+        const w = await h.createWritable();
+        await w.write(textOf(p));
+        await w.close();
+        dirty.delete(p);
+        saved.push(p ?? h.name);
       }
-      const w = await handle.createWritable();
-      await w.write(src.value);
-      await w.close();
-    } catch (e) { return e.name === "AbortError" ? undefined : say(`Couldn't save: ${e.message}`); }
-    setModified(false); saveDraft();
-    return say(`Saved ${handle.name}.${partsKept}`);
+    } catch (e) {
+      showSaved(); saveDraft();
+      const done = saved.length ? ` Saved ${and(saved)}.` : "";
+      return e.name === "AbortError" ? done && say(done.trim()) : say(`Couldn't save: ${e.message}.${done}`);
+    }
+    showSaved(); saveDraft();
+    return say(`Saved ${and(saved)}.`);
   }
-  const a = document.createElement("a");
-  a.href = URL.createObjectURL(new Blob([src.value], { type: "text/yaml" }));
-  a.download = name;
-  a.click();
-  setTimeout(() => URL.revokeObjectURL(a.href), 1000);
-  setFile(name); setModified(false); saveDraft();
-  say(`Downloaded ${name}. This browser can't write over the file you opened, so the copy is in your Downloads folder.${partsKept}`);
+  for (const p of list) {
+    const a = document.createElement("a");
+    a.href = URL.createObjectURL(new Blob([textOf(p)], { type: "text/yaml" }));
+    a.download = nameOf(p);
+    a.click();
+    setTimeout(() => URL.revokeObjectURL(a.href), 1000);
+    dirty.delete(p);
+  }
+  if (list.includes(null)) setFile(nameOf(null));
+  showSaved(); saveDraft();
+  const one = list.length === 1;
+  say(`Downloaded ${and(list.map(nameOf))}. This browser can't write over the ${one ? "file" : "files"} you opened, so ${one ? "the copy is" : "the copies are"} in your Downloads folder.`);
 }
 $("save").addEventListener("click", save);
 
@@ -802,7 +923,7 @@ async function openGitHub(link) {
   }
   const { ref, path, text, sha } = found, name = path.split("/").pop();
   load(text, null, null, {}, false, ghAssets({ owner, repo, ref, path }));
-  gh = { owner, repo, ref, path, sha, branch: ref };
+  gh = { owner, repo, ref, path, sha, branch: ref, shas: { [path]: sha } };
   setFile(name);
   closeGhForms();
   // Parts are read from beside the root in the same commit (spec §3.2).
@@ -810,9 +931,9 @@ async function openGitHub(link) {
     const parts = {}, dir = new URL(path, "https://x/");
     await Promise.all(board.include.map(async p => {
       const at = decodeURIComponent(new URL(p, dir).pathname.slice(1));
-      try { parts[p] = (await ghFile(owner, repo, ref, at)).text; } catch { /* reported as missing */ }
+      try { const f = await ghFile(owner, repo, ref, at); parts[p] = f.text; gh.shas[at] = f.sha; } catch { /* reported as missing */ }
     }));
-    board.parts = parts;
+    setParts(parts);
   }
   saveDraft();
   say(`Opened ${path} from ${owner}/${repo} (${ref})${partsNote()} Save commits it back to GitHub.`);
@@ -916,11 +1037,20 @@ $("gh-form").querySelector(".gh-more-repos").addEventListener("click", () => cho
 // A pasted token is kept, and browsing starts, as soon as it is typed in.
 $("gh-token").addEventListener("change", () => { tokenFrom($("gh-form")); browse(); });
 
+// A file's path in the repository: the root's, or a part's, beside it.
+const ghPath = p => (p === null ? gh.path : decodeURIComponent(new URL(p, new URL(gh.path, "https://x/")).pathname.slice(1)));
+// Git's id for a file's text, so a commit can tell later whether the file changed on GitHub since.
+async function blobSha(text) {
+  const body = new TextEncoder().encode(text), head = new TextEncoder().encode(`blob ${body.length}\0`), all = new Uint8Array(head.length + body.length);
+  all.set(head); all.set(body, head.length);
+  return Array.from(new Uint8Array(await crypto.subtle.digest("SHA-1", all)), b => b.toString(16).padStart(2, "0")).join("");
+}
 function openCommit() {
   openForm("commit-form");
-  $("commit-file").textContent = `${gh.path} in ${gh.owner}/${gh.repo}`;
+  const list = toSave().map(ghPath);
+  $("commit-file").textContent = `${and(list)} in ${gh.owner}/${gh.repo}`;
   $("commit-branch").value = gh.branch;
-  if (!$("commit-msg").value) $("commit-msg").value = `Update ${gh.path.split("/").pop()}`;
+  if (!$("commit-msg").value) $("commit-msg").value = `Update ${and(list.map(f => f.split("/").pop()))}`;
   ($("commit-token").closest(".gh-token").hidden ? $("commit-msg") : $("commit-token")).focus();
   $("commit-msg").select();
 }
@@ -930,7 +1060,10 @@ $("commit-form").addEventListener("submit", async e => {
   e.preventDefault();
   if (!tokenFrom($("commit-form")) && !(await appAccess())) return say(ghApp ? "Sign in with GitHub to commit." : "Paste a token to commit to GitHub.");
   const branch = $("commit-branch").value.trim(), message = $("commit-msg").value.trim();
-  const { owner, repo, path } = gh, repoPath = `/repos/${owner}/${repo}`;
+  const { owner, repo } = gh, repoPath = `/repos/${owner}/${repo}`;
+  const written = toSave().map(p => ({ p, path: ghPath(p), text: textOf(p) }));
+  // The sha each file had when it was opened or last committed.
+  const known = f => gh.shas?.[f.path] ?? (f.p === null ? gh.sha : undefined);
   $("commit-form").querySelector('button[type="submit"]').disabled = true;
   try {
     // A new branch starts from where the file was opened.
@@ -944,27 +1077,39 @@ $("commit-form").addEventListener("submit", async e => {
         made = true;
       }
     }
-    const content = bytesToB64(new TextEncoder().encode(src.value));
-    const done = await ghApi(`${repoPath}/contents/${pathOf(path)}`, { method: "PUT", body: JSON.stringify({ message, content, sha: gh.sha, branch }) });
-    gh = { ...gh, sha: done.content.sha, ref: branch, branch };
+    // Every changed file goes in one commit, on top of the branch as it is now.
+    const head = (await ghApi(`${repoPath}/git/ref/heads/${pathOf(branch)}`)).object.sha;
+    const now = await Promise.all(written.map(f => ghFile(owner, repo, head, f.path)));
+    const stale = written.filter((f, i) => now[i].sha !== known(f));
+    if (stale.length) {
+      // Someone else changed a file: say which, and let the next commit go over it.
+      const shas = { ...gh.shas };
+      written.forEach((f, i) => { shas[f.path] = now[i].sha; });
+      gh = { ...gh, shas, sha: shas[gh.path] ?? gh.sha };
+      const root = written.findIndex(f => f.p === null && stale.includes(f));
+      if (root >= 0) compareWith(now[root].text, `${branch} on GitHub`, true);
+      closeGhForms(); saveDraft();
+      const it = stale.length > 1 ? "them" : "it";
+      return say(`${and(stale.map(f => f.path))} changed on ${branch} since you opened ${it}.${root >= 0 ? ` The board now compares yours with GitHub's version of ${gh.path}, which comes after yours.` : ""} Save again to commit yours over ${it}, or commit to a new branch instead.`);
+    }
+    const base = (await ghApi(`${repoPath}/git/commits/${head}`)).tree.sha;
+    const tree = await ghApi(`${repoPath}/git/trees`, { method: "POST", body: JSON.stringify({ base_tree: base, tree: written.map(f => ({ path: f.path, mode: "100644", type: "blob", content: f.text })) }) });
+    const commit = await ghApi(`${repoPath}/git/commits`, { method: "POST", body: JSON.stringify({ message, tree: tree.sha, parents: [head] }) });
+    await ghApi(`${repoPath}/git/refs/heads/${pathOf(branch)}`, { method: "PATCH", body: JSON.stringify({ sha: commit.sha }) });
+    const shas = { ...gh.shas };
+    for (const f of written) shas[f.path] = await blobSha(f.text);
+    gh = { ...gh, shas, sha: shas[gh.path] ?? gh.sha, ref: branch, branch };
     $("commit-msg").value = "";
     closeGhForms();
+    for (const f of written) dirty.delete(f.p);
     setFile(fileName);
-    setModified(false); saveDraft();
-    const parts = board.include.length ? " Its parts weren't changed." : "";
-    sayLinks(`Committed ${path} to ${branch}${made ? ", a new branch" : ""}.${parts} `,
-      [["See the commit", done.commit.html_url], ["Open a pull request", `https://github.com/${owner}/${repo}/compare/${encodeURIComponent(branch)}?expand=1`]]);
+    saveDraft();
+    sayLinks(`Committed ${and(written.map(f => f.path))} to ${branch}${made ? ", a new branch" : ""}. `,
+      [["See the commit", commit.html_url], ["Open a pull request", `https://github.com/${owner}/${repo}/compare/${encodeURIComponent(branch)}?expand=1`]]);
   } catch (err) {
-    // Someone else changed the file: show what they changed, and let the next commit go on top.
-    const stale = err.status === 409 || (err.status === 422 && /sha/i.test(err.body?.message ?? ""));
-    if (!stale) return say(`Couldn't commit: ${err.message}.`);
-    try {
-      const now = await ghFile(owner, repo, branch, path);
-      gh = { ...gh, sha: now.sha };
-      compareWith(now.text, `${branch} on GitHub`, true);
-      closeGhForms();
-      say(`${path} changed on ${branch} since you opened it. The board now compares yours with GitHub's version, which comes after yours. Save again to commit yours over it, or commit to a new branch instead.`);
-    } catch (e2) { say(`Couldn't commit: ${path} changed on ${branch}, and the new version couldn't be read (${e2.message}).`); }
+    // The branch moved between reading it and committing: the next try starts from where it is now.
+    if (err.status === 422 && /fast.forward/i.test(err.body?.message ?? "")) return say(`Couldn't commit: ${branch} changed on GitHub while committing. Save again to try once more.`);
+    say(`Couldn't commit: ${err.message}.`);
   } finally { $("commit-form").querySelector('button[type="submit"]').disabled = false; }
 });
 // The status line, with links after the text.
@@ -1007,9 +1152,15 @@ async function openFiles(list, handles = []) {
   const root = read.find(f => /^include\s*:/m.test(f.text)) ?? read[0];
   load(root.text, root.name, null, {}, false, byName.size ? key => byName.get(key.split("/").pop()) ?? null : null);
   setFile(root.name, handles.find(h => h?.name === root.name) ?? null);
-  const parts = {};
-  for (const p of board.include) { const f = read.find(f => f !== root && f.name === p.split("/").pop()); if (f) parts[p] = f.text; }
-  if (Object.keys(parts).length) board.parts = parts;
+  const parts = {}, kept = {};
+  for (const p of board.include) {
+    const f = read.find(f => f !== root && f.name === p.split("/").pop());
+    if (!f) continue;
+    parts[p] = f.text;
+    const h = handles.find(h => h?.name === f.name);
+    if (h) kept[p] = h;
+  }
+  if (Object.keys(parts).length) { setParts(parts); partHandles = kept; keepPartHandles(); }
   if (Object.keys(parts).length || byName.size) say(`Opened ${root.name}${partsNote()}${byName.size ? ` ${byName.size === 1 ? "One image is" : `${byName.size} images are`} shown as wireframes.` : ""}`);
   saveDraft();
 }
@@ -1072,17 +1223,19 @@ async function fromLocation() {
       await Promise.all(board.include.map(async p => {
         try { const r = await fetch(new URL(p, at)); if (r.ok) parts[p] = await r.text(); } catch { /* reported as missing */ }
       }));
-      board.parts = parts;
+      setParts(parts);
       return say(`Opened ${name}${partsNote()}${draftNote()}`);
     } catch (e) { say(`Couldn't load ${url} (${e.message}). That server may not allow other sites to read it. The hotel example is shown instead.`); }
   }
   const msg = status.textContent, draft = readDraft();
   // Otherwise carry on from the last visit, with the file it was saved to.
   if (draft?.text && !msg) {
+    const kept = await storedPartHandles();
     load(draft.text, null, null, draft.parts ?? {}, false, draft.gh ? ghAssets(draft.gh) : null);
     gh = draft.gh ?? null;
     setFile(draft.name, (await storedHandle()) ?? null);
-    setModified(!!draft.unsaved);
+    partHandles = kept ?? {}; keepPartHandles();
+    setDirty(draft.dirty ?? (draft.unsaved ? [null] : []));
     const when = new Date(draft.at).toLocaleString(undefined, { dateStyle: "medium", timeStyle: "short" });
     return say(`Carried on from your last visit (${when})${draft.name ? `: ${draft.name}` : ""}${draft.unsaved ? ", with unsaved changes" : ""}.`);
   }
