@@ -1,6 +1,6 @@
 # TEML tools
 
-Tools for [TEML](https://teml.org), the Event Modeling language, served at [tools.teml.org](https://tools.teml.org/): `teml-core` (parse, check and model a TEML document), the `<teml-board>` web component, and, next, the viewer. They support `teml.org/v-alpha-003`. The plan is in [Teml-spec issue #2](https://github.com/TEML-Org/Teml-spec/issues/2); phases 1 (`teml-core`) and 2 (`<teml-board>`) are done.
+Tools for [TEML](https://teml.org), the Event Modeling language, served at [tools.teml.org](https://tools.teml.org/): `teml-core` (parse, check and model a TEML document), the `<teml-board>` web component, and, next, the viewer. They support `teml.org/v-beta-001` and `teml.org/v-alpha-003`, which are the same language. The plan is in [Teml-spec issue #2](https://github.com/TEML-Org/Teml-spec/issues/2); phases 1 (`teml-core`) and 2 (`<teml-board>`) are done.
 
 These tools started in `tools/prototype` of [TEML-Org/Teml-spec](https://github.com/TEML-Org/Teml-spec) and moved here, with their history, on 2026-10-05.
 

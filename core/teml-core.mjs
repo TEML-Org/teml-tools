@@ -1,6 +1,6 @@
 // SPDX-FileCopyrightText: 2024-2026 Marc Talcott
 // SPDX-License-Identifier: Apache-2.0
-// TEML core for v-alpha-003: parses a document, checks it against the rules in
+// TEML core for v-beta-001 and v-alpha-003, the same language: parses a document, checks it against the rules in
 // spec §14, and returns the normalized model that boards and other tools draw from.
 // No file or DOM access, so the same code runs in Node and in the browser.
 //
@@ -19,7 +19,8 @@
 //   mergedText(data) -> one TEML document for a model with parts, for links that carry one file.
 import { parseDocument, LineCounter, stringify } from "yaml";
 
-export const VERSIONS = ["teml.org/v-alpha-003"];
+// The versions this checks, newest first. v-beta-001 is v-alpha-003 published as a beta (spec §15).
+export const VERSIONS = ["teml.org/v-beta-001", "teml.org/v-alpha-003"];
 const PRIM = new Set(["g", "s", "int", "dec", "bool", "date", "dt", "any"]);
 const LISTS = ["types", "actors", "screens", "systems", "automations", "aggs", "views", "slices"];
 const CHANGE_KEYS = ["agg", "trigger", "command", "events", "views"];
@@ -192,7 +193,7 @@ function check(js, report) {
   };
   knownKeys(js, "document", []);
   knownKeys(js.metadata, "metadata", ["metadata"]);
-  if (compliant && !VERSIONS.includes(js.apiVersion)) err("E1", ["apiVersion"], `unsupported apiVersion ${js.apiVersion}`);
+  if (compliant && !VERSIONS.includes(js.apiVersion)) err("E1", ["apiVersion"], `unsupported apiVersion ${js.apiVersion}; supported: ${VERSIONS.join(", ")}`);
   if (compliant && !js.metadata?.name) err("E1", ["metadata", "name"], "missing");
 
   // Named lists -> registries keyed by name (E2)
