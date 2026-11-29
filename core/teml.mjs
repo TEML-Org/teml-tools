@@ -2,7 +2,7 @@
 // SPDX-FileCopyrightText: 2024-2026 Marc Talcott
 // SPDX-License-Identifier: Apache-2.0
 // The teml command: check TEML documents and compare versions of a model, in Node.
-// Drawing a board as SVG is teml-render (viewer/teml-render.mjs), under the viewer's license.
+// Drawing a board as SVG is teml-render (viewer/teml-render.mjs), which bundles the board renderer.
 // `npm run cli` bundles it with its dependencies into out/teml.mjs, which tools.teml.org serves,
 // so CI can use it without npm or access to this repo:
 //   curl -fsSLO https://tools.teml.org/teml.mjs && node teml.mjs check model.teml.yaml
@@ -76,7 +76,7 @@ function diff(args) {
 
 const [cmd, ...args] = process.argv.slice(2);
 if (cmd === "check") check(args);
-else if (cmd === "render") fail("render is now a separate command, teml-render, under the viewer's license:\n  curl -fsSLO https://tools.teml.org/teml-render.mjs && node teml-render.mjs <file> [-o out.svg]");
+else if (cmd === "render") fail("render is now a separate command, teml-render:\n  curl -fsSLO https://tools.teml.org/teml-render.mjs && node teml-render.mjs <file> [-o out.svg]");
 else if (cmd === "diff") diff(args);
 else if (cmd === "version" || cmd === "--version") console.log(`teml ${BUILD}, for ${SPEC}`);
 else if (!cmd || cmd === "help" || cmd === "--help" || cmd === "-h") console.log(USAGE);

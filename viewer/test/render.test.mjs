@@ -1,5 +1,5 @@
 // SPDX-FileCopyrightText: 2024-2026 Marc Talcott
-// SPDX-License-Identifier: FSL-1.1-ALv2
+// SPDX-License-Identifier: Apache-2.0
 // Tests for teml-render (teml-render.mjs), run as a process the way CI runs it.
 // TEML_RENDER=out/teml-render.mjs runs them against the bundle instead of the source.
 import { test } from "node:test";

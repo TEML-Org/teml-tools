@@ -34,7 +34,7 @@ test("check exits 0 for a sketch with only warnings", () => {
   assert.equal(teml("check", sketch).status, 0);
 });
 
-test("render points to teml-render, which draws boards under the viewer's license", () => {
+test("render points to teml-render, the separate command that draws boards", () => {
   const r = teml("render", hotel);
   assert.equal(r.status, 2);
   assert.equal(r.stdout, "");

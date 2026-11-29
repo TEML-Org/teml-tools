@@ -19,9 +19,9 @@ npm run validate && npm run check && npm test       # then commit the bump in it
 
 Clone with `git clone --recurse-submodules`, or run `git submodule update --init` after cloning.
 
-The code is in two folders, each with its own license (see [License](#license)):
+The code is in two folders:
 
-### `core/`: the checker and the `teml` command (Apache 2.0)
+### `core/`: the checker and the `teml` command
 
 | File | What it does |
 |---|---|
@@ -33,7 +33,7 @@ The code is in two folders, each with its own license (see [License](#license)):
 | `build-cli.mjs` | Bundles `teml.mjs` and its dependencies into one file, `out/teml.mjs`, that runs on Node 18 or later with nothing installed. |
 | `test/` | Tests for `teml-core.mjs`, `diff.mjs` and the `teml` command. Each broken file in `core/test/fixtures/` lists the errors it must produce in `# expect:` comments. |
 
-### `viewer/`: the board, `<teml-board>` and the viewer (FSL)
+### `viewer/`: the board, `<teml-board>` and the viewer
 
 | File | What it does |
 |---|---|
@@ -93,7 +93,7 @@ node teml-render.mjs model.teml.yaml -o board.svg  # the board, as the SVG expor
 
 A model split across files (spec §3.2) is given by its root file: each command reads the parts its `include` lists from beside it, and names the part a problem is in (`parts/booking.teml.yaml:12: error E3 …`). A part given on its own is read as a sketch. `diff` links a model with parts as one merged document, without comments, since a link carries one file.
 
-`teml-render` is separate because the board renderer is under the viewer's license (FSL), while `teml` is Apache 2.0. `teml render` prints where to get it.
+`teml-render` is separate so that `teml` stays small: nothing in `core/` uses the board renderer. `teml render` prints where to get it.
 
 The served files are always the latest build of `main`. In this repo, `node core/teml.mjs` and `node viewer/teml-render.mjs` run the same commands from source.
 
@@ -212,10 +212,10 @@ A framework-free web component. One script, with the YAML parser bundled in, is 
 
 ## License
 
-Two folders, two licenses; see [LICENSE.md](LICENSE.md).
+All of the code in this repository is open source under the [Apache License 2.0](LICENSE).
 
-- **`core/`: the checker and the `teml` command** (`teml-core.mjs`, `diff.mjs`, `validate.mjs`, `teml.mjs`): open source under the [Apache License 2.0](core/LICENSE).
-- **`viewer/`: the board renderer, `<teml-board>` and the viewer:** the [Functional Source License 1.1, ALv2 Future License](viewer/LICENSE.md) (FSL-1.1-ALv2). You can use it for anything except offering a competing commercial product or service, and each version becomes Apache 2.0 two years after it is released.
-- **Everything else** at the top level (build setup, Docker, deploy, CI) is under the FSL too.
+The `spec/` folder is a Git submodule of [TEML-Org/Teml-spec](https://github.com/TEML-Org/Teml-spec), also under the Apache License 2.0. The bundled files (`teml-board.js`, `teml.mjs`, `teml-render.mjs`, and the viewer page) include the [yaml](https://github.com/eemeli/yaml) package, Copyright Eemeli Aro, under the ISC License.
+
+"TEML" and "Teml" are names used by Marc Talcott for the TEML language and tools. The license does not grant rights to use them, except to identify the origin of the software.
 
 Copyright 2024-2026 Marc Talcott.

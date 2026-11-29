@@ -1,5 +1,5 @@
 // SPDX-FileCopyrightText: 2024-2026 Marc Talcott
-// SPDX-License-Identifier: FSL-1.1-ALv2
+// SPDX-License-Identifier: Apache-2.0
 // Tests for highlight.mjs, the syntax colours in the viewer's editor.
 import { test } from "node:test";
 import assert from "node:assert/strict";

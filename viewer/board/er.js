@@ -1,5 +1,5 @@
 // SPDX-FileCopyrightText: 2024-2026 Marc Talcott
-// SPDX-License-Identifier: FSL-1.1-ALv2
+// SPDX-License-Identifier: Apache-2.0
 // The ER diagram: the data each aggregate, command, event, read model and named type carries, and
 // how they connect. erModel(M), erFocus() and erLayout() have no DOM access, so they can be tested
 // in Node; mountEr(root, M, opts) draws into the board's <dialog class="er"> (toolbar.html).

@@ -1,5 +1,5 @@
 /* SPDX-FileCopyrightText: 2024-2026 Marc Talcott
-   SPDX-License-Identifier: FSL-1.1-ALv2 */
+   SPDX-License-Identifier: Apache-2.0 */
   /* Page styles around the boards: used by the board and demo pages, not by <teml-board>. */
   [hidden] { display: none !important; }
   body { background: var(--page); color: var(--ink); font-family: var(--sans); font-size: 15px; line-height: 1.5; }

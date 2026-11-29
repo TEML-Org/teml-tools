@@ -1,5 +1,5 @@
 /* SPDX-FileCopyrightText: 2024-2026 Marc Talcott
-   SPDX-License-Identifier: FSL-1.1-ALv2 */
+   SPDX-License-Identifier: Apache-2.0 */
   /* Colour and font tokens, shared by <teml-board> (:host) and the pages around it (:root). */
   :root, :host {
     --page: #f3f5f7;

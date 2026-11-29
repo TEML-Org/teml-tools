@@ -1,5 +1,5 @@
 // SPDX-FileCopyrightText: 2024-2026 Marc Talcott
-// SPDX-License-Identifier: FSL-1.1-ALv2
+// SPDX-License-Identifier: Apache-2.0
 // Writes the viewer: one self-contained page with the editor, the board and the spec's
 // examples built in. Usage: node viewer/build-viewer.mjs [out/viewer/index.html]
 import fs from "fs";

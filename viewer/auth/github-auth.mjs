@@ -1,5 +1,5 @@
 // SPDX-FileCopyrightText: 2024-2026 Marc Talcott
-// SPDX-License-Identifier: FSL-1.1-ALv2
+// SPDX-License-Identifier: Apache-2.0
 // Sign-in with the TEML GitHub App for the viewer at tools.teml.org. GitHub gives a browser a user
 // token only through a server that holds the app's client secret, so this small service does that
 // and nothing else. nginx sends /auth/github/ here.

@@ -1,5 +1,5 @@
 /* SPDX-FileCopyrightText: 2024-2026 Marc Talcott
-   SPDX-License-Identifier: FSL-1.1-ALv2 */
+   SPDX-License-Identifier: Apache-2.0 */
   /* <teml-board> styles, inside its shadow root. Colours come from tokens.css. */
   :host { display: grid; grid-template-columns: minmax(0, 1fr); gap: 20px; color: var(--ink); font-family: var(--sans); font-size: 15px; line-height: 1.5; }
   [hidden] { display: none !important; }

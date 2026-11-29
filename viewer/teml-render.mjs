@@ -1,6 +1,6 @@
 #!/usr/bin/env node
 // SPDX-FileCopyrightText: 2024-2026 Marc Talcott
-// SPDX-License-Identifier: FSL-1.1-ALv2
+// SPDX-License-Identifier: Apache-2.0
 // teml-render: draws a TEML model's board as SVG, in Node with no browser, the same SVG the
 // viewer's export button writes. `npm run render-cli` bundles it into out/teml-render.mjs,
 // which tools.teml.org serves:
