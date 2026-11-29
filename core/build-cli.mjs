@@ -14,7 +14,7 @@ buildSync({
   bundle: true, platform: "node", format: "esm", target: "node18", minify: true, legalComments: "none",
   define: { TEML_BUILD: JSON.stringify(commit.slice(0, 7) || "dev") },
   // The yaml package's Node build calls require(), which an ES module doesn't have.
-  banner: { js: '/*! teml.mjs | Copyright 2024-2026 Marc Talcott | the teml command and checker: Apache-2.0 (https://www.apache.org/licenses/LICENSE-2.0) | yaml: Copyright Eemeli Aro, ISC */\n' + 'import { createRequire } from "module"; const require = createRequire(import.meta.url);' },
+  banner: { js: '/*! teml.mjs | Copyright 2024-2026 Marc Talcott | the teml command, checker and board renderer: Apache-2.0 (https://www.apache.org/licenses/LICENSE-2.0) | yaml: Copyright Eemeli Aro, ISC */\n' + 'import { createRequire } from "module"; const require = createRequire(import.meta.url);' },
   outfile: out,
 });
 fs.chmodSync(out, 0o755);

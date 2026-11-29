@@ -28,7 +28,7 @@ jobs:
       - run: npm run build
       - run: npm run viewer
 
-  # The bundled teml and teml-render commands must run on the oldest supported Node with nothing installed,
+  # The bundled teml command must run on the oldest supported Node with nothing installed,
   # since CI elsewhere downloads it from tools.teml.org and runs it as is.
   cli:
     runs-on: ubuntu-24.04
@@ -42,21 +42,20 @@ jobs:
           cache: npm
       - run: npm ci
       - run: npm run cli
-      - run: npm run render-cli
       - uses: actions/setup-node@v7
         with:
           node-version: 18
       - name: Run the bundle from an empty folder on Node 18
         run: |
           bare="$RUNNER_TEMP/bare" && mkdir "$bare"
-          cp out/teml.mjs out/teml-render.mjs spec/Examples/hotel.teml.yaml "$bare"
+          cp out/teml.mjs spec/Examples/hotel.teml.yaml "$bare"
           cd "$bare"
           node teml.mjs version
           node teml.mjs check hotel.teml.yaml
-          node teml-render.mjs hotel.teml.yaml -o hotel.svg
+          node teml.mjs render hotel.teml.yaml -o hotel.svg
           head -c 100 hotel.svg
       - name: Command tests against the bundle on Node 18
-        run: TEML_CLI=out/teml.mjs TEML_RENDER=out/teml-render.mjs node --test core/test/cli.test.mjs core/test/diff.test.mjs viewer/test/render.test.mjs
+        run: TEML_CLI=out/teml.mjs node --test core/test/cli.test.mjs core/test/diff.test.mjs
 
   # Builds the tools.teml.org image without pushing it, so a broken Dockerfile can't be merged.
   image:
@@ -81,9 +80,8 @@ jobs:
           curl -sfI http://localhost:8080/teml-board.js | grep -qi "access-control-allow-origin: \*"
           curl -sf http://localhost:8080/teml.mjs -o teml.mjs
           node teml.mjs check spec/Examples/hotel.teml.yaml
-          curl -sf http://localhost:8080/teml-render.mjs -o teml-render.mjs
-          node teml-render.mjs spec/Examples/hotel.teml.yaml | head -c 5 | grep -q "<svg"
-          echo "site serves the viewer, teml-board.js, and working teml.mjs and teml-render.mjs"
+          node teml.mjs render spec/Examples/hotel.teml.yaml | head -c 5 | grep -q "<svg"
+          echo "site serves the viewer, teml-board.js, and a working teml.mjs"
       - name: Sign-in service behind nginx, as in the pod
         run: |
           # Before it runs, or without the app's secret, the viewer gets no config and keeps to tokens.

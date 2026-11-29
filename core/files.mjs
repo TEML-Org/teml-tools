@@ -1,7 +1,6 @@
 // SPDX-FileCopyrightText: 2024-2026 Marc Talcott
 // SPDX-License-Identifier: Apache-2.0
-// Reading TEML files from disk, for the command-line tools (teml.mjs and the viewer's
-// teml-render.mjs): a model's parts from beside its root file, and problems as file:line.
+// Reading TEML files from disk, for the teml command (teml.mjs): a model's parts from beside its root file, and problems as file:line.
 import fs from "fs";
 import path from "path";
 import { parse } from "./teml-core.mjs";
